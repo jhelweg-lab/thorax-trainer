@@ -12,6 +12,9 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font-family:
 body{display:flex;flex-direction:column;height:100dvh;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 #top{display:flex;gap:8px;align-items:center;padding:8px 10px;border-bottom:1px solid var(--line)}
 #status{flex:1;font-size:14px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#topT{font-family:var(--nf);font-weight:var(--nw);font-size:clamp(22px,4.2vmin,40px);line-height:1;white-space:nowrap;font-variant-numeric:tabular-nums;padding:0 4px}
+#topT small{font-size:.5em;color:var(--mut);font-weight:600;margin-left:.4em;letter-spacing:.02em}
+#topT.off{display:none}
 #status.ok{color:var(--acc)}
 button{font:inherit;color:var(--fg);background:var(--btn);border:1px solid var(--line);border-radius:10px;padding:10px 14px;min-height:44px}
 button.pri{background:var(--acc);color:#04120a;border-color:var(--acc);font-weight:700}
@@ -79,6 +82,7 @@ textarea{width:100%;height:130px;background:var(--ta);color:var(--fg);border:1px
 .tile.z4{border-color:var(--z4);box-shadow:inset 0 0 0 3px var(--z4)}
 .tile.z5{border-color:var(--z5);box-shadow:inset 0 0 0 3px var(--z5)}
 .tile.z1 .unit,.tile.z1 .lab{color:var(--z1)}.tile.z2 .unit,.tile.z2 .lab{color:var(--z2t)}.tile.z3 .unit,.tile.z3 .lab{color:var(--z3)}.tile.z4 .unit,.tile.z4 .lab{color:var(--z4)}.tile.z5 .unit,.tile.z5 .lab{color:var(--z5t)}
+@media (max-width:900px){#bar{flex-wrap:wrap}#bar .lvl{order:9;flex:1 1 100%}}
 </style>
 </head>
 <body>
@@ -86,6 +90,7 @@ textarea{width:100%;height:130px;background:var(--ta);color:var(--fg);border:1px
   <button id="bConn" class="pri">Forbind</button>
   <button id="bMach">Maskiner</button>
   <div id="status">Ikke forbundet</div>
+  <div id="topT" class="num"></div>
   <span id="liveDot" style="display:none;font-size:13px;font-weight:700;letter-spacing:.06em;padding:0 6px;white-space:nowrap">● LIVE</span>
   <button id="bHR">♥ Puls</button>
   <button id="bDemo">Demo</button>
@@ -130,7 +135,7 @@ textarea{width:100%;height:130px;background:var(--ta);color:var(--fg);border:1px
 </div>
 
 <div id="set">
-  <button id="bClose" class="pri">Luk indstillinger</button> <span class="note" style="margin-left:8px">Version 2.21</span>
+  <button id="bClose" class="pri">Luk indstillinger</button> <span class="note" style="margin-left:8px">Version 2.22</span>
   <h2>Felter</h2>
   <label><span>Antal felter</span><select id="nf"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></label>
   <div id="fsel"></div>
@@ -162,6 +167,7 @@ textarea{width:100%;height:130px;background:var(--ta);color:var(--fg);border:1px
   </details>
   <label><span><input type="checkbox" id="showLvl" style="min-width:auto"> Vis modstandsknapper i bundlinjen (Auto/1–10)</span></label>
   <p class="note">Ikke nødvendigt: appen måler selv modstanden og bruger den til watt. Slå kun til, hvis du vil styre den manuelt.</p>
+  <label><span><input type="checkbox" id="topTime" style="min-width:auto"> Vis altid tid øverst på skærmen</span></label>
   <label><span><input type="checkbox" id="autoMain" style="min-width:auto"> Nulstil automatisk ved hovedserien (programmer)</span></label>
   <label><span><input type="checkbox" id="autoStart" style="min-width:auto"> Start timeren automatisk, når du begynder at trække</span></label>
   <label><span><input type="checkbox" id="beep" style="min-width:auto"> Bip ved skift</span></label>
@@ -222,7 +228,7 @@ const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;',
 
 /* ---------- settings ---------- */
 const DEF={fields:['spm','timer','watt','avgwatt','dist','clock'],kg:80,scale:0.01,cal:false,wK:0.000836,wA:13.6,wB:[0.083,0.083,0.083,0.11,0.14,0.155,0.22,0.254,0.328,0.375],wv:7,dC:0.299,dN:0.610,
-  tmode:'up',prog:0,pcustom:'',allDev:false,hrmax:185,nf:6,font:'sf',fz:1,tdown:10,tdist:5000,twork:30,trest:30,trounds:8,beep:true,metro:true,vol:1,level:5,autoM:true,user:'',autoStart:true,theme:'dark',mix:false,autoMain:true,showLvl:false,stW:'',stId:'',stAuto:false,st:null,live:false,liveRoom:'',liveHR:true,liveW:'',liveId:''};
+  tmode:'up',prog:0,pcustom:'',allDev:false,hrmax:185,nf:6,font:'sf',fz:1,tdown:10,tdist:5000,twork:30,trest:30,trounds:8,beep:true,metro:true,vol:1,level:5,autoM:true,user:'',autoStart:true,theme:'dark',mix:false,autoMain:true,topTime:true,showLvl:false,stW:'',stId:'',stAuto:false,st:null,live:false,liveRoom:'',liveHR:true,liveW:'',liveId:''};
 let S=JSON.parse(JSON.stringify(DEF));
 try{const x=JSON.parse(localStorage.getItem('nsd1')||'null');if(x)S=Object.assign(S,x)}catch(e){}
 if(S.wv!==7){S.wK=DEF.wK;S.wA=DEF.wA;S.wB=DEF.wB.slice();S.dC=DEF.dC;S.dN=DEF.dN;S.wv=7}
@@ -571,7 +577,18 @@ function buildGrid(){
     g.appendChild(d);
   });
 }
+function renderTopT(){
+  const e=$('topT');if(!e)return;
+  if(S.topTime===false){e.className='off';return}
+  const el=T.elapsed();let h=mmss(el),sub='';
+  if(S.tmode==='prog'){const g=progState();if(g&&g.remTotal>0&&!PG.done)sub='rest '+mmss(g.remTotal)}
+  else if(S.tmode==='down'||S.tmode==='int'){const ts=timerState();if(ts.remTotal!=null&&!T.finished)sub='rest '+mmss(ts.remTotal)}
+  const html=h+(sub?'<small>'+sub+'</small>':'');
+  if(e.innerHTML!==html)e.innerHTML=html;
+  e.className='num';e.title='Tid i passet'+(sub?' og resttid i alt':'');
+}
 function render(){
+  renderTopT();
   const now=P.tPrev==null?0:performance.now()/1000;
   S.fields.slice(0,S.nf).forEach((k,i)=>{
     const F=FIELDS[k],t=$('t'+i);if(!F||!t)return;
@@ -737,7 +754,7 @@ function buildSettings(){
   const bind=(id,key,num)=>{const e=$(id);if(e.type==='checkbox'){e.checked=!!S[key];e.onchange=()=>{S[key]=e.checked;save()}}
     else{e.value=S[key];e.oninput=()=>{const v=num?parseFloat(e.value):e.value;if(!num||!isNaN(v)){S[key]=v;save()}}}};
   bind('kg','kg',1);bind('user','user');bind('wK','wK',1);bind('wA','wA',1);
-  bind('tmode','tmode');$('tmode').addEventListener('change',()=>{progReset()});bind('tdown','tdown',1);bind('tdist','tdist',1);bind('twork','twork',1);bind('trest','trest',1);bind('trounds','trounds',1);bind('beep','beep');bind('stAuto','stAuto');bind('liveRoom','liveRoom');bind('liveHR','liveHR');bind('liveW','liveW');{const e=$('live');e.checked=!!S.live;e.onchange=()=>{S.live=e.checked;save();if(!S.live)liveLeave();liveShow()};$('liveRoom').addEventListener('input',liveShow)}bind('stW','stW');bind('stId','stId');bind('autoStart','autoStart');bind('autoMain','autoMain');{const e=$('theme');e.value=S.theme||'dark';e.onchange=()=>{S.theme=e.value;save();applyTheme()}}{const e=$('showLvl');e.checked=!!S.showLvl;e.onchange=()=>{S.showLvl=e.checked;save();buildLevels()}}bind('metro','metro');{const e=$('mix');e.checked=!!S.mix;e.onchange=()=>{S.mix=e.checked;save();unlockAudio()}}bind('vol','vol',1);$('vTest').onclick=()=>{try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();actx.resume()}catch(e){};click();setTimeout(click,500);setTimeout(()=>beep(800,0.12),1000)};bind('allDev','allDev');bind('hrmax','hrmax',1);
+  bind('tmode','tmode');$('tmode').addEventListener('change',()=>{progReset()});bind('tdown','tdown',1);bind('tdist','tdist',1);bind('twork','twork',1);bind('trest','trest',1);bind('trounds','trounds',1);bind('beep','beep');bind('stAuto','stAuto');bind('liveRoom','liveRoom');bind('liveHR','liveHR');bind('liveW','liveW');{const e=$('live');e.checked=!!S.live;e.onchange=()=>{S.live=e.checked;save();if(!S.live)liveLeave();liveShow()};$('liveRoom').addEventListener('input',liveShow)}bind('stW','stW');bind('stId','stId');bind('autoStart','autoStart');bind('autoMain','autoMain');bind('topTime','topTime');{const e=$('theme');e.value=S.theme||'dark';e.onchange=()=>{S.theme=e.value;save();applyTheme()}}{const e=$('showLvl');e.checked=!!S.showLvl;e.onchange=()=>{S.showLvl=e.checked;save();buildLevels()}}bind('metro','metro');{const e=$('mix');e.checked=!!S.mix;e.onchange=()=>{S.mix=e.checked;save();unlockAudio()}}bind('vol','vol',1);$('vTest').onclick=()=>{try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();actx.resume()}catch(e){};click();setTimeout(click,500);setTimeout(()=>beep(800,0.12),1000)};bind('allDev','allDev');bind('hrmax','hrmax',1);
   buildProgSel();
   const pc=$('pcustom');pc.value=S.pcustom||'';
   $('pSave').onclick=()=>{S.pcustom=pc.value;save();loadPrograms();buildProgSel();const n=parsePrograms(pc.value);
