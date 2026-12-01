@@ -435,7 +435,7 @@
 1:00 Broom Ve M8
 2:00 PAUSE-HOVEDSERIE
 == HOVEDSERIE ==
-// Hovedserie: 25 x 45/15 (45 s hårdt, 15 s roligt) = 5 sæt af 5, hvert sæt 1 modstandstrin højere. Sidste sæt på M10
+// Hovedserie: 25 x 45/15 (45 s hårdt, 15 s roligt) = 5 sæt af 5, hvert sæt 1 modstandstrin højere. Sidste DS i sæt 5 på M10
 0:45 Sæt 1: Dia M5
 0:15 Rolig M5
 0:45 Sæt 1: DS-fraspark M6
@@ -476,13 +476,13 @@
 0:15 Rolig M9
 0:45 Sæt 4: DS M9
 0:15 Rolig M9
-0:45 Sæt 5: DS M10
+0:45 Sæt 5: Dia M9
+0:15 Rolig M9
+0:45 Sæt 5: DS-fraspark M10
 0:15 Rolig M10
-0:45 Sæt 5: DS M10
+0:45 Sæt 5: Skøjt M10
 0:15 Rolig M10
-0:45 Sæt 5: DS M10
-0:15 Rolig M10
-0:45 Sæt 5: DS M10
+0:45 Sæt 5: 1BH M10
 0:15 Rolig M10
 0:45 Sæt 5: DS M10 – sidste!
 0:15 Rolig M10
