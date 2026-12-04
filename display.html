@@ -68,7 +68,7 @@ button.stop{background:var(--bad);color:#210606;border-color:var(--bad);font-wei
 #set h2{margin:14px 0 6px;font-size:16px;color:var(--acc)}
 #set label{display:flex;gap:8px;align-items:center;margin:6px 0;font-size:15px}
 #set label span{min-width:140px;color:var(--mut)}
-#set select,#set input[type=number],#set input[type=text],#hpanel input{background:var(--inp);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:9px;font:inherit;flex:1;min-width:0}
+#set select,#set input[type=number],#set input[type=text],#hpanel input:not([type=checkbox]){background:var(--inp);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:9px;font:inherit;flex:1;min-width:0}
 #set .kg{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
 #set .kg div{font-size:12px;color:var(--mut)}
 textarea{width:100%;height:130px;background:var(--ta);color:var(--fg);border:1px solid var(--line);border-radius:8px;font:12px ui-monospace,monospace;-webkit-user-select:text;user-select:text}
@@ -107,6 +107,7 @@ textarea{width:100%;height:130px;background:var(--ta);color:var(--fg);border:1px
     <span><button id="hTests" class="pri">5000 m-tests</button> <button id="hAll">Eksportér oversigt</button> <button id="hClose">Luk</button></span></div>
   <p class="note">Gemmes kun på denne enhed og i denne browser. Eksportér jævnligt, hvis du vil have en sikkerhedskopi.<br>Strava: tryk "Strava (TCX)", gem filen i Filer, og upload den på strava.com/upload/select. Vælg derefter sportstype (fx Nordic Ski) på Strava.</p>
   <div id="hexpw" style="display:none"><p class="note">Kunne filen ikke deles direkte, kan du markere og kopiere teksten her:</p><textarea id="hexp" readonly></textarea></div>
+  <div id="hSelBar" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0"><button id="hSel">Vælg flere</button></div>
   <div id="hlist"></div>
 </div>
 <div id="gpanel" style="display:none;position:fixed;inset:12% 6% auto 6%;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;z-index:6">
@@ -136,7 +137,7 @@ textarea{width:100%;height:130px;background:var(--ta);color:var(--fg);border:1px
 </div>
 
 <div id="set">
-  <button id="bClose" class="pri">Luk indstillinger</button> <span class="note" style="margin-left:8px">Version 2.29</span>
+  <button id="bClose" class="pri">Luk indstillinger</button> <span class="note" style="margin-left:8px">Version 2.32</span>
   <h2>Felter</h2>
   <label><span>Antal felter</span><select id="nf"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></label>
   <div id="fsel"></div>
@@ -511,7 +512,7 @@ function startT(){
   wake();
 }
 function pause(){if(!T.running)return;T.acc+=performance.now()-T.start;T.running=false;$('bStart').textContent='Start';$('bStart').className='pri';saveSession(false)}
-function resetT(){pause();LOG=[];lastLog=0;cdLast='';try{$('csv').value=''}catch(e){}T.armed=false;$('bStart').textContent='Start';W.ring=[];T.autoPaused=false;T.sid=null;T.announced=false;T.acc=0;W.sumE=0;W.sumT=0;T.finished=false;progReset();T.lastKey='';HR.sum=0;HR.n=0;HR.max=0;session={dist:0,strokes:0,speedSum:0,speedN:0,firstStrokeT:null}}
+function resetT(){pause();T.demo=false;LOG=[];lastLog=0;cdLast='';try{$('csv').value=''}catch(e){}T.armed=false;$('bStart').textContent='Start';W.ring=[];T.autoPaused=false;T.sid=null;T.announced=false;T.acc=0;W.sumE=0;W.sumT=0;T.finished=false;progReset();T.lastKey='';HR.sum=0;HR.n=0;HR.max=0;session={dist:0,strokes:0,speedSum:0,speedN:0,firstStrokeT:null}}
 $('bStart').onclick=()=>{
   if(T.running){pause();return}
   if(T.elapsed()===0&&!T.finished&&!T.armed){ // arm: the clock starts on the first stroke
@@ -639,7 +640,17 @@ function renderProg(t){
 
 /* ---------- session history (saved on this device) ---------- */
 function histIndex(){try{return JSON.parse(localStorage.getItem('nsd_hist')||'[]')}catch(e){return[]}}
-function histSave(ix){try{localStorage.setItem('nsd_hist',JSON.stringify(ix));return true}catch(e){return false}}
+// write to browser storage; when it is full, make room by dropping the oldest second-by-second logs
+// (session summaries and test results are kept), then try again
+function storeSet(key,val){
+  try{localStorage.setItem(key,val);return true}catch(e){}
+  let ids=[];try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(/^nsd_s_\d+$/.test(k))ids.push(+k.slice(6))}}catch(e){}
+  ids.sort((a,b)=>a-b);
+  while(ids.length>1){try{localStorage.removeItem('nsd_s_'+ids.shift())}catch(e){}
+    try{localStorage.setItem(key,val);return true}catch(e){}}
+  return false;
+}
+function histSave(ix){return storeSet('nsd_hist',JSON.stringify(ix))}
 function sessionName(){if(S.tmode==='prog'){const p=curProg();return (p?p.name:'Program')+(T.part==='opv'?' – første serie':T.part==='hoved'?' – hovedserie':'')}return S.tmode==='int'?'Interval':S.tmode==='down'?'Tidsmål '+mmss((S.tdown||0)*60):S.tmode==='dist'?'Distancemål '+(S.tdist||0)+' m':'Fri træning'}
 // ---------- 5000 m tests ----------
 // a finished 5000 m: the distance step of a test program, or a 5000 m distance goal
@@ -702,20 +713,27 @@ function buildTests(){
     h+='</table>';
   }
   h+='<div style="margin-top:14px;border-top:1px solid var(--line);padding-top:10px"><b>Tilføj resultat manuelt</b> <span class="note">(fx fra Nordic Strong-appen)</span><div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:6px;align-items:center">'+
-    '<input id="tmDate" type="date" style="flex:0 1 170px"><input id="tmTime" placeholder="tid, fx 19:45" inputmode="numeric" style="flex:0 1 130px"><input id="tmW" placeholder="gns watt (valgfri)" inputmode="numeric" style="flex:0 1 150px"><button id="tmAdd" class="pri">Tilføj</button></div></div>';
+    '<input id="tmDate" type="date" style="flex:0 1 170px"><input id="tmTime" placeholder="tid, fx 19.45" inputmode="decimal" autocomplete="off" style="flex:0 1 130px"><input id="tmW" placeholder="gns watt (valgfri)" inputmode="numeric" style="flex:0 1 150px"><button id="tmAdd" class="pri">Tilføj</button></div><div id="tmMsg" class="note" style="margin-top:6px"></div></div>';
   box.innerHTML=h;
   box.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{if(!b.dataset.c){b.dataset.c=1;b.textContent='Tryk igen';return}
     let man=[];try{man=JSON.parse(localStorage.getItem('nsd_tests_man')||'[]')}catch(e){}
-    man=man.filter(y=>String(y.id)!==b.dataset.del);try{localStorage.setItem('nsd_tests_man',JSON.stringify(man))}catch(e){}buildTests()});
-  $('tmAdd').onclick=()=>{const d=$('tmDate').value,m=$('tmTime').value.trim().match(/^(\d{1,2})[:.](\d{2})$/),w=parseInt($('tmW').value,10);
-    if(!d||!m){toast('Skriv dato og tid som mm:ss');return}
+    man=man.filter(y=>String(y.id)!==b.dataset.del);storeSet('nsd_tests_man',JSON.stringify(man));buildTests()});
+  {const n=new Date(),p=v=>String(v).padStart(2,'0');$('tmDate').value=n.getFullYear()+'-'+p(n.getMonth()+1)+'-'+p(n.getDate())}
+  $('tmAdd').onclick=()=>{const d=$('tmDate').value,raw=$('tmTime').value.trim(),w=parseInt($('tmW').value,10);
+    // the iPhone number pad has no colon: accept 19:45, 19.45, 19,45, 19 45 and 1945
+    let m=raw.match(/^(\d{1,2})\s*[:.,\s]\s*(\d{1,2})$/)||raw.match(/^(\d{1,2})(\d{2})$/);
+    const msg=t=>{$('tmMsg').textContent=t;$('tmMsg').style.color='#e5484d'};
+    if(!d){msg('Vælg en dato.');return}
+    if(!m||+m[2]>59||+m[1]<1){msg('Skriv tiden som minutter og sekunder, fx 19.45 eller 1945.');return}
     let man=[];try{man=JSON.parse(localStorage.getItem('nsd_tests_man')||'[]')}catch(e){}
     man.push({id:Date.now(),date:d+'T12:00:00',t:+m[1]*60+ +m[2],w:isNaN(w)?null:w});
-    try{localStorage.setItem('nsd_tests_man',JSON.stringify(man))}catch(e){}buildTests()};
+    if(!storeSet('nsd_tests_man',JSON.stringify(man))){msg('Kunne ikke gemme – browserens lager er fuldt. Eksportér og slet gamle pas under Alle pas.');return}
+    buildTests();const ok=$('tmMsg');if(ok){ok.textContent='Gemt ✓';ok.style.color='var(--acc)'}};
 }
 let hMode='all';
 function saveSession(announce,quiet){
   const el=T.elapsed();if(el<60||session.strokes<20||!T.sid)return false;
+  if(T.demo){if(announce&&!quiet&&!T.announced){T.announced=true;toast('Demo-pas gemmes ikke')}return false}
   const f=session.firstStrokeT,aw=wattAvg();
   const sm={id:T.sid,date:new Date(T.sid+el*1000).toISOString(),user:S.user||'',name:sessionName(),dur:Math.round(el),
     active:Math.round(session.speedN),dist:Math.round(session.dist),strokes:session.strokes,
@@ -768,14 +786,37 @@ function sumExtra(x){const km=x.dist>0?x.dist/1000:0,act=x.active||x.dur;
   return{pace:km>0?mmss(act/km):null,kmh:act>0?(x.dist/act*3.6).toFixed(1):null,kcal:x.avgW?Math.round(x.avgW*x.dur/1000/4.184/0.24):null}}
 function summaryCSV(ix){const h='dato,navn,pas,varighed_s,aktiv_s,distance_m,gns_tid_1000m,gns_kmt,slag,gns_spm,gns_watt,max_watt,gns_puls,max_puls,kcal,kg';
   return h+'\n'+ix.map(x=>{const e=sumExtra(x);return[x.date,'"'+(x.user||'').replace(/"/g,'')+'"','"'+x.name.replace(/"/g,'')+'"',x.dur,x.active,x.dist,e.pace??'',e.kmh??'',x.strokes,x.spm??'',x.avgW??'',x.maxW??'',x.avgHR??'',x.maxHR??'',e.kcal??'',x.kg??''].join(',')}).join('\n')}
+// several sessions at once: tick boxes, "mark demo-like", delete selected (tap twice)
+const HS={on:false,ids:new Set(),armed:false};
+function isDemoLike(x){return x.avgW==null||x.avgW<15}
+function hSelBar(){
+  const bar=$('hSelBar');if(!bar)return;
+  if(hMode==='tests'){bar.style.display='none';return}bar.style.display='flex';
+  if(!HS.on){bar.innerHTML='<button id="hSel">Vælg flere</button>';$('hSel').onclick=()=>{HS.on=true;HS.ids.clear();HS.armed=false;buildHist()};return}
+  const n=HS.ids.size;
+  bar.innerHTML='<button id="hDemo">Markér demo-pas</button><button id="hAllSel">Markér alle</button><button id="hDel" class="'+(n?'stop':'')+'"'+(n?'':' disabled')+'>'+(HS.armed?'Tryk igen for at slette '+n:'Slet valgte ('+n+')')+'</button><button id="hSelX">Annullér</button>'+
+    '<span class="note">Demo-pas = gennemsnit under 15 W</span>';
+  $('hDemo').onclick=()=>{histIndex().forEach(x=>{if(isDemoLike(x))HS.ids.add(x.id)});HS.armed=false;buildHist()};
+  $('hAllSel').onclick=()=>{histIndex().forEach(x=>HS.ids.add(x.id));HS.armed=false;buildHist()};
+  $('hSelX').onclick=()=>{HS.on=false;HS.ids.clear();HS.armed=false;buildHist()};
+  $('hDel').onclick=()=>{if(!HS.ids.size)return;if(!HS.armed){HS.armed=true;hSelBar();return}
+    const del=HS.ids;histSave(histIndex().filter(y=>!del.has(y.id)));del.forEach(id=>{try{localStorage.removeItem('nsd_s_'+id)}catch(e){}});
+    const k=del.size;HS.on=false;HS.ids=new Set();HS.armed=false;buildHist();toast(k+' pas slettet')};
+}
 function buildHist(){
   const ix=histIndex(),box=$('hlist');box.innerHTML='';$('hexpw').style.display='none';
+  if(!ix.length)HS.on=false;hSelBar();
   if(!ix.length){box.innerHTML='<p class="note">Ingen gemte pas endnu. Et pas gemmes løbende og automatisk, når det har varet mindst 1 minut og haft 20 slag – også hvis du blot trykker Pause eller lukker appen.</p>';return}
   ix.forEach(x=>{const d=document.createElement('div');d.style.cssText='border-top:1px solid var(--line);padding:10px 0';
+    let lab=null;if(HS.on){lab=document.createElement('label');lab.style.cssText='display:flex;justify-content:flex-start;align-items:center;gap:10px;font-weight:700;margin:0 0 4px;padding:0;cursor:pointer';
+      const cb=document.createElement('input');cb.type='checkbox';cb.checked=HS.ids.has(x.id);cb.style.cssText='width:24px;height:24px;min-width:24px';
+      cb.onchange=()=>{if(cb.checked)HS.ids.add(x.id);else HS.ids.delete(x.id);hSelBar()};
+      lab.appendChild(cb);lab.appendChild(document.createTextNode(isDemoLike(x)?'Vælg (ligner demo)':'Vælg'))}
     const has=(()=>{try{return localStorage.getItem('nsd_s_'+x.id)!=null}catch(e){return false}})();
     d.innerHTML='<div style="display:flex;justify-content:space-between;gap:8px"><b>'+fmtDate(x.date)+'</b><span style="color:var(--mut)">'+esc(x.user||'')+'</span></div>'+
       '<div style="color:var(--mut);margin:2px 0 6px">'+esc(x.name)+'</div>'+
       statsHTML(x);
+    if(lab)d.prepend(lab);
     const row=document.createElement('div');row.style.marginTop='6px';
     if(has){const b=document.createElement('button');b.textContent='Eksportér CSV';b.onclick=()=>{const t=localStorage.getItem('nsd_s_'+x.id)||'';exportFile('thorax_'+x.date.slice(0,16).replace(/[:T]/g,'-')+'.csv',t)};row.appendChild(b);
       const tb=document.createElement('button');tb.textContent='Strava (TCX)';tb.className='pri';tb.style.marginLeft='8px';
@@ -789,7 +830,7 @@ function buildHist(){
     row.appendChild(del);d.appendChild(row);box.appendChild(d)});
 }
 $('hClose').onclick=()=>$('hpanel').style.display='none';
-$('hTests').onclick=()=>{hMode=hMode==='tests'?'all':'tests';$('hTests').textContent=hMode==='tests'?'Alle pas':'5000 m-tests';if(hMode==='tests')buildTests();else buildHist()};$('hAll').onclick=()=>exportFile('thorax_oversigt.csv',summaryCSV(histIndex()));
+$('hTests').onclick=()=>{hMode=hMode==='tests'?'all':'tests';HS.on=false;HS.ids.clear();hSelBar();$('hTests').textContent=hMode==='tests'?'Alle pas':'5000 m-tests';if(hMode==='tests')buildTests();else buildHist()};$('hAll').onclick=()=>exportFile('thorax_oversigt.csv',summaryCSV(histIndex()));
 // summary screen when a session ends (program done, goal reached or Nulstil)
 function showSummary(id){
   const x=histIndex().find(z=>z.id===id);if(!x)return;
@@ -821,7 +862,7 @@ $('gSave').onclick=()=>{
   S.tmode=gMode;save();if(!T.running){T.finished=false;progReset()}buildSettings();$('gpanel').style.display='none';
   toast(gMode==='up'?'Fri træning':gMode==='down'?'Mål: '+mmss(S.tdown*60):'Mål: '+S.tdist+' m');
 };
-$('bHist').onclick=()=>{hMode='all';$('hTests').textContent='5000 m-tests';buildHist();$('hpanel').style.display='block'};
+$('bHist').onclick=()=>{hMode='all';HS.on=false;HS.ids.clear();HS.armed=false;$('hTests').textContent='5000 m-tests';buildHist();$('hpanel').style.display='block'};
 
 /* ---------- logging ---------- */
 let LOG=[];const HDR='t_s,spm,hastighed_raw,watt,slag,distance,fase,modstand,puls,bremse\n';
@@ -1034,7 +1075,7 @@ $('bDemo').onclick=()=>{
     const per=2.0,ph=(t%per)/per;
     const v=300+(ph<0.35?ph/0.35*40:40*(1-(ph-0.35)/0.65))-20;
     const w=(t%12>10)?0:Math.round(v+(Math.random()-0.5)*2);
-    onSample(Math.random()<0.1?0:w,now/1000);HR.bpm=Math.round(140+10*Math.sin(t/20));HR.t=now/1000;if(T.running){HR.sum+=HR.bpm/16;HR.n+=1/16;HR.max=Math.max(HR.max,HR.bpm)}
+    if(T.running)T.demo=true;onSample(Math.random()<0.1?0:w,now/1000);HR.bpm=Math.round(140+10*Math.sin(t/20));HR.t=now/1000;if(T.running){HR.sum+=HR.bpm/16;HR.n+=1/16;HR.max=Math.max(HR.max,HR.bpm)}
   },60);
   $('bDemo').textContent='Stop demo';setStatus('Demo-signal (ikke maskinen)',true);
 };
