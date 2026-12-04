@@ -125,6 +125,7 @@ textarea{width:100%;height:130px;background:var(--ta);color:var(--fg);border:1px
   <div style="text-align:center;margin-top:16px"><button id="gSave" class="pri" style="min-width:9em;font-size:20px">Gem</button></div>
   <p class="note">Tid tæller ned. Distance tæller meter tilbage (≈NS). Når målet er nået, bipper appen, stopper og gemmer passet.</p>
 </div>
+<div id="spanel" style="display:none;position:fixed;inset:6% 5% auto 5%;max-height:88%;overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;z-index:6"></div>
 <div id="toast" style="display:none;position:fixed;inset:0;align-items:center;justify-content:center;text-align:center;font-size:clamp(28px,7vw,64px);background:rgba(0,0,0,.82);z-index:7;line-height:1.2" onclick="this.style.display='none'"></div>
 <div id="bar">
   <button id="bStart" class="pri">Start</button>
@@ -135,15 +136,15 @@ textarea{width:100%;height:130px;background:var(--ta);color:var(--fg);border:1px
 </div>
 
 <div id="set">
-  <button id="bClose" class="pri">Luk indstillinger</button> <span class="note" style="margin-left:8px">Version 2.24</span>
+  <button id="bClose" class="pri">Luk indstillinger</button> <span class="note" style="margin-left:8px">Version 2.26</span>
   <h2>Felter</h2>
   <label><span>Antal felter</span><select id="nf"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></label>
   <div id="fsel"></div>
   <h2>Krop og maskine</h2>
   <label><span>Navn (på pas)</span><input type="text" id="user" placeholder="fx Jannik"></label>
   <label><span>Kropsvægt (kg)</span><input type="number" id="kg" inputmode="decimal" min="30" max="200"></label>
-  <p class="note">Distance, hastighed og tid/500 m beregnes som i Nordic Strong-appen: v = 0,299 · watt<sup>0,61</sup> m/s, kun mens der trækkes (markeret "≈NS").</p>
-  <p class="note">Watt beregnes fysisk pr. slag: K · ω · (dω/dt + a + b(modstand)·ω), kalibreret mod Nordic Strong-appen (to sessioner 19. okt. 2026, ±10 %). Vælg den modstand, du kører på, i bundlinjen.</p>
+  <p class="note">Distance, hastighed og tid/1000 m beregnes som i Nordic Strong-appen: v = 0,299 · watt<sup>0,61</sup> m/s, kun mens der trækkes (markeret "≈NS").</p>
+  <p class="note">Watt beregnes fysisk pr. slag: K · ω · (dω/dt + a + b(modstand)·ω), kalibreret mod Nordic Strong-appen (parvise sessioner okt.–nov. 2026 på to maskiner: distance ±2 %, watt ±10 %). Modstanden måles automatisk ud fra, hvor hurtigt svinghjulet bremses.</p>
   <details><summary class="note">Avanceret: watt-konstanter</summary>
   <label><span>K (kalibrering)</span><input type="number" id="wK" step="0.00001"></label>
   <label><span>a (lejefriktion)</span><input type="number" id="wA" step="0.5"></label>
@@ -503,6 +504,7 @@ function tick(){
 function startT(){
   if(T.elapsed()===0)applyStepLevel();
   if(T.finished){resetT()}
+  try{$('spanel').style.display='none'}catch(e){}
   if(!T.sid)T.sid=Date.now();T.running=true;T.start=performance.now();$('bStart').textContent='Pause';$('bStart').className='stop';
   try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();if(actx.state==='suspended')actx.resume()}catch(e){}
   wake();
@@ -516,7 +518,12 @@ $('bStart').onclick=()=>{
     try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();if(actx.state==='suspended')actx.resume()}catch(e){}
     wake();return}
   T.armed=false;startT()};
-$('bReset').onclick=()=>{saveSession(true);resetT()};
+// Nulstil asks once more while a session is in progress (one tap mid-session would end it)
+$('bReset').onclick=()=>{const b=$('bReset');
+  if(T.elapsed()>0&&!b.dataset.c){b.dataset.c='1';b.textContent='Tryk igen';b.classList.add('stop');
+    clearTimeout(b._t);b._t=setTimeout(()=>{delete b.dataset.c;b.textContent='Nulstil';b.classList.remove('stop')},3000);return}
+  clearTimeout(b._t);delete b.dataset.c;b.textContent='Nulstil';b.classList.remove('stop');
+  saveSession(true);resetT()};
 let wl=null;async function wake(){try{if(navigator.wakeLock)wl=await navigator.wakeLock.request('screen')}catch(e){}}
 
 /* ---------- fields ---------- */
@@ -647,7 +654,7 @@ function saveSession(announce,quiet){
       try{localStorage.setItem('nsd_s_'+sm.id,body);break}catch(_){}}}
   if(!histSave(ix)){if(announce)toast('Kunne ikke gemme passet – lageret er fuldt.<br><span style="font-size:.5em">Eksportér og slet gamle pas under Historik.</span>');return false}
   if(announce&&S.stAuto&&S.st&&S.st.refresh){const id=sm.id;setTimeout(()=>{const y=histIndex().find(z=>z.id===id);if(y&&!y.strava)stUpload(y,true)},300)}
-  if(announce&&!quiet&&!T.announced){T.announced=true;toast('Pas gemt<br><span style="font-size:.5em">'+sm.name+' · '+mmss(sm.dur)+' · '+sm.dist+' m'+(sm.avgW!=null?' · '+sm.avgW+' W':'')+'</span>')}
+  if(announce&&!quiet&&!T.announced){T.announced=true;showSummary(sm.id)}
   return true;
 }
 // keep the running session saved continuously, so nothing is lost if the app is closed
@@ -676,6 +683,11 @@ function toTCX(x,csv){
     '<Intensity>Active</Intensity>'+(x.spm?'<Cadence>'+Math.min(254,x.spm)+'</Cadence>':'')+'<TriggerMethod>Manual</TriggerMethod><Track>\n'+tp+'\n</Track></Lap>'+
     '<Notes>'+(x.name||'').replace(/[<&]/g,'')+' – Thorax Trainer'+'</Notes></Activity></Activities></TrainingCenterDatabase>';
 }
+function statsHTML(x){const e=sumExtra(x),c=(l,v)=>'<div><div style="color:var(--mut);font-size:12px">'+l+'</div><div style="font-size:20px;font-weight:700">'+v+'</div></div>';
+        return '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:6px 12px">'+
+        c('Aktiv tid',x.active?mmss(x.active):'—')+c('Tid i alt',mmss(x.dur))+c('Gns tid/1000 m',e.pace??'—')+c('Gns watt',(x.avgW??'—')+' W')+
+        c('Distance',(x.dist/1000).toFixed(3)+' km')+c('Gns slag/min',x.spm??'—')+c('Gns hastighed',(e.kmh??'—')+' km/t')+(x.avgHR?c('Puls gns/maks',x.avgHR+'/'+x.maxHR):'')+
+        c('Maks watt',(x.maxW??'—')+' W')+(x.avgW&&x.kg?c('Watt/kg',(x.avgW/x.kg).toFixed(2)):'')+c('Kalorier',(e.kcal??'—')+' kcal')+'</div>'}
 function sumExtra(x){const km=x.dist>0?x.dist/1000:0,act=x.active||x.dur;
   return{pace:km>0?mmss(act/km):null,kmh:act>0?(x.dist/act*3.6).toFixed(1):null,kcal:x.avgW?Math.round(x.avgW*x.dur/1000/4.184/0.24):null}}
 function summaryCSV(ix){const h='dato,navn,pas,varighed_s,aktiv_s,distance_m,gns_tid_1000m,gns_kmt,slag,gns_spm,gns_watt,max_watt,gns_puls,max_puls,kcal,kg';
@@ -687,11 +699,7 @@ function buildHist(){
     const has=(()=>{try{return localStorage.getItem('nsd_s_'+x.id)!=null}catch(e){return false}})();
     d.innerHTML='<div style="display:flex;justify-content:space-between;gap:8px"><b>'+fmtDate(x.date)+'</b><span style="color:var(--mut)">'+esc(x.user||'')+'</span></div>'+
       '<div style="color:var(--mut);margin:2px 0 6px">'+esc(x.name)+'</div>'+
-      (()=>{const e=sumExtra(x),c=(l,v)=>'<div><div style="color:var(--mut);font-size:12px">'+l+'</div><div style="font-size:20px;font-weight:700">'+v+'</div></div>';
-        return '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:6px 12px">'+
-        c('Tid',mmss(x.dur))+c('Distance',(x.dist/1000).toFixed(2)+' km')+c('Gns tid/1000 m',e.pace??'—')+c('Gns hastighed',(e.kmh??'—')+' km/t')+
-        c('Gns watt',(x.avgW??'—')+' W')+c('Maks watt',(x.maxW??'—')+' W')+(x.avgW&&x.kg?c('Watt/kg',(x.avgW/x.kg).toFixed(2)):'')+
-        c('Gns slag/min',x.spm??'—')+(x.avgHR?c('Puls gns/maks',x.avgHR+'/'+x.maxHR):'')+c('Kalorier',(e.kcal??'—')+' kcal')+'</div>'})();
+      statsHTML(x);
     const row=document.createElement('div');row.style.marginTop='6px';
     if(has){const b=document.createElement('button');b.textContent='Eksportér CSV';b.onclick=()=>{const t=localStorage.getItem('nsd_s_'+x.id)||'';exportFile('thorax_'+x.date.slice(0,16).replace(/[:T]/g,'-')+'.csv',t)};row.appendChild(b);
       const tb=document.createElement('button');tb.textContent='Strava (TCX)';tb.className='pri';tb.style.marginLeft='8px';
@@ -705,6 +713,21 @@ function buildHist(){
     row.appendChild(del);d.appendChild(row);box.appendChild(d)});
 }
 $('hClose').onclick=()=>$('hpanel').style.display='none';$('hAll').onclick=()=>exportFile('thorax_oversigt.csv',summaryCSV(histIndex()));
+// summary screen when a session ends (program done, goal reached or Nulstil)
+function showSummary(id){
+  const x=histIndex().find(z=>z.id===id);if(!x)return;
+  const p=$('spanel');
+  p.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b style="font-size:22px">Pas gemt ✓</b><button id="sClose" class="pri">Luk</button></div>'+
+    '<div style="color:var(--mut);margin:4px 0 12px">'+esc(x.name)+' · '+fmtDate(x.date)+(x.user?' · '+esc(x.user):'')+'</div>'+statsHTML(x)+'<div id="sRow" style="margin-top:14px;display:flex;flex-wrap:wrap;gap:8px"></div>';
+  const row=$('sRow'),btn=(t,cls,f)=>{const b=document.createElement('button');b.textContent=t;if(cls)b.className=cls;b.onclick=f;row.appendChild(b);return b};
+  if(S.st&&S.st.refresh){
+    if(S.stAuto)row.insertAdjacentHTML('beforeend','<span class="note" style="align-self:center">Uploades automatisk til Strava</span>');
+    else btn(x.strava?'Upload igen til Strava':'Upload til Strava','pri',()=>{const y=histIndex().find(z=>z.id===id);if(y)stUpload(y,false)});
+  }else btn('Strava (TCX)','',()=>{const t=localStorage.getItem('nsd_s_'+x.id)||'';exportFile('thorax_'+x.date.slice(0,16).replace(/[:T]/g,'-')+'.tcx',toTCX(x,t),'application/vnd.garmin.tcx+xml')});
+  btn('Historik','',()=>{p.style.display='none';buildHist();$('hpanel').style.display='block'});
+  $('sClose').onclick=()=>p.style.display='none';
+  p.style.display='block';
+}
 let gMode='up';
 function gShow(m){gMode=m;document.querySelectorAll('#gpanel .gt').forEach(b=>b.className='gt'+(b.dataset.m===m?' pri':''));
   $('gTime').style.display=m==='down'?'block':'none';$('gDist').style.display=m==='dist'?'block':'none'}
@@ -936,7 +959,7 @@ $('bDemo').onclick=()=>{
   },60);
   $('bDemo').textContent='Stop demo';setStatus('Demo-signal (ikke maskinen)',true);
 };
-window.__test={mainSplit,progBack,pause,tick,LOGn:()=>LOG.length,BT,livePayload:()=>livePayload(),HR,toTCX,saveSession,histIndex,DR,estLevel,curB,W,wattNow,wattAvg,PG,PROGS:()=>PROGS,progState,progAdvance,parsePrograms,onSample,P,T,S,session,startT,resetT,render,spm};
+window.__test={showSummary,mainSplit,progBack,pause,tick,LOGn:()=>LOG.length,BT,livePayload:()=>livePayload(),HR,toTCX,saveSession,histIndex,DR,estLevel,curB,W,wattNow,wattAvg,PG,PROGS:()=>PROGS,progState,progAdvance,parsePrograms,onSample,P,T,S,session,startT,resetT,render,spm};
 
 /* ---------- init ---------- */
 const FONTS={
@@ -1056,6 +1079,12 @@ $('stOff').onclick=()=>{S.st=null;save();stShow()};
 $('stKeyBtn').onclick=async()=>{const k=$('stKey').value.trim();if(!k)return;S.st={refresh:k,access:'',exp:0,name:''};save();
   try{await stAccess();toast('Forbundet til Strava');$('stKey').value=''}catch(e){S.st=null;save();toast('Nøglen virkede ikke<br><span style="font-size:.5em">'+e.message+'</span>')}stShow()};
 stShow();stHandleCallback();
+// joining from the board's QR code: display.html?rum=TONS turns the live board on for that room
+(()=>{try{const q=new URLSearchParams(location.search),r=(q.get('rum')||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,20);
+  if(r.length<2)return;S.live=true;S.liveRoom=r;save();
+  q.delete('rum');history.replaceState(null,'',location.pathname+(q.toString()?'?'+q:'')+location.hash);
+  try{$('live').checked=true;$('liveRoom').value=r}catch(e){}liveShow();
+  toast('Live-tavle slået til<br><span style="font-size:.5em">Rum '+esc(r)+(S.user?'':' · skriv dit navn under ⚙ → Navn')+'</span>')}catch(e){}})();
 function applyTheme(){document.documentElement.dataset.theme=S.theme==='light'?'light':'dark';const m=document.querySelector('meta[name=theme-color]');if(m)m.content=S.theme==='light'?'#ffffff':'#0b0d10'}
 applyTheme();
 applyFont();
