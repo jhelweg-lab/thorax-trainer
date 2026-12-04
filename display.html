@@ -136,7 +136,7 @@ textarea{width:100%;height:130px;background:var(--ta);color:var(--fg);border:1px
 </div>
 
 <div id="set">
-  <button id="bClose" class="pri">Luk indstillinger</button> <span class="note" style="margin-left:8px">Version 2.28</span>
+  <button id="bClose" class="pri">Luk indstillinger</button> <span class="note" style="margin-left:8px">Version 2.29</span>
   <h2>Felter</h2>
   <label><span>Antal felter</span><select id="nf"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></label>
   <div id="fsel"></div>
@@ -151,6 +151,8 @@ textarea{width:100%;height:130px;background:var(--ta);color:var(--fg);border:1px
   <p class="note">b (magnetbremse) pr. modstand 1–10:</p>
   <div class="kg" id="kgrid"></div>
   <button id="wReset">Gendan standardværdier</button>
+  <label><span><input type="checkbox" id="showLvl" style="min-width:auto"> Manuel modstand: vis knapper i bundlinjen (Auto/1–10)</span></label>
+  <p class="note">Kun til fejlfinding. Appen måler selv modstanden ud fra, hvor hurtigt svinghjulet bremses. Brug det kun, hvis målingen fejler på en maskine.</p>
   </details>
   <label><span>Maks. puls</span><input type="number" id="hrmax" min="100" max="230"></label>
   <h2>Timer</h2>
@@ -166,8 +168,6 @@ textarea{width:100%;height:130px;background:var(--ta);color:var(--fg);border:1px
   <textarea id="pcustom" style="height:180px" placeholder="# Mit program&#10;2:00 DS M3&#10;3x [1:00 DS M7 F45, 0:30 PAUSE]"></textarea>
   <button id="pSave">Gem eget program</button> <span class="note" id="pinfo"></span>
   </details>
-  <label><span><input type="checkbox" id="showLvl" style="min-width:auto"> Vis modstandsknapper i bundlinjen (Auto/1–10)</span></label>
-  <p class="note">Ikke nødvendigt: appen måler selv modstanden og bruger den til watt. Slå kun til, hvis du vil styre den manuelt.</p>
   <label><span><input type="checkbox" id="topTime" style="min-width:auto"> Vis altid tid øverst på skærmen</span></label>
   <label><span><input type="checkbox" id="autoMain" style="min-width:auto"> Nulstil automatisk ved hovedserien (programmer)</span></label>
   <label><span><input type="checkbox" id="autoStart" style="min-width:auto"> Start timeren automatisk, når du begynder at trække</span></label>
@@ -233,6 +233,7 @@ const DEF={fields:['spm','timer','watt','avgwatt','dist','clock'],kg:80,scale:0.
 let S=JSON.parse(JSON.stringify(DEF));
 try{const x=JSON.parse(localStorage.getItem('nsd1')||'null');if(x)S=Object.assign(S,x)}catch(e){}
 if(S.wv!==7){S.wK=DEF.wK;S.wA=DEF.wA;S.wB=DEF.wB.slice();S.dC=DEF.dC;S.dN=DEF.dN;S.wv=7}
+if(S.lvlV!==1){S.showLvl=false;S.autoM=true;S.lvlV=1;try{localStorage.setItem('nsd1',JSON.stringify(S))}catch(e){}}
 S.fields=(S.fields||[]).map(k=>k==='pace'?'speed':k);
 function save(){try{localStorage.setItem('nsd1',JSON.stringify(S))}catch(e){}}
 
