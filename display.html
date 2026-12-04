@@ -68,7 +68,7 @@ button.stop{background:var(--bad);color:#210606;border-color:var(--bad);font-wei
 #set h2{margin:14px 0 6px;font-size:16px;color:var(--acc)}
 #set label{display:flex;gap:8px;align-items:center;margin:6px 0;font-size:15px}
 #set label span{min-width:140px;color:var(--mut)}
-#set select,#set input[type=number],#set input[type=text]{background:var(--inp);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:9px;font:inherit;flex:1;min-width:0}
+#set select,#set input[type=number],#set input[type=text],#hpanel input{background:var(--inp);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:9px;font:inherit;flex:1;min-width:0}
 #set .kg{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
 #set .kg div{font-size:12px;color:var(--mut)}
 textarea{width:100%;height:130px;background:var(--ta);color:var(--fg);border:1px solid var(--line);border-radius:8px;font:12px ui-monospace,monospace;-webkit-user-select:text;user-select:text}
@@ -136,7 +136,7 @@ textarea{width:100%;height:130px;background:var(--ta);color:var(--fg);border:1px
 </div>
 
 <div id="set">
-  <button id="bClose" class="pri">Luk indstillinger</button> <span class="note" style="margin-left:8px">Version 2.27</span>
+  <button id="bClose" class="pri">Luk indstillinger</button> <span class="note" style="margin-left:8px">Version 2.28</span>
   <h2>Felter</h2>
   <label><span>Antal felter</span><select id="nf"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></label>
   <div id="fsel"></div>
@@ -740,6 +740,7 @@ function exportFile(name,text,type){type=type||'text/csv';
   try{const file=new File([text],name,{type});
     if(navigator.canShare&&navigator.canShare({files:[file]})){navigator.share({files:[file],title:name}).catch(()=>{});return}}catch(e){}
   try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000)}catch(e){}
+  if($('hpanel').style.display!=='block'){$('spanel').style.display='none';hMode='all';$('hTests').textContent='5000 m-tests';buildHist();$('hpanel').style.display='block';$('hpanel').scrollTop=0}
   $('hexp').value=text;$('hexpw').style.display='block';
 }
 function toTCX(x,csv){
@@ -795,7 +796,9 @@ function showSummary(id){
   p.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b style="font-size:22px">Pas gemt ✓</b><button id="sClose" class="pri">Luk</button></div>'+
     '<div style="color:var(--mut);margin:4px 0 12px">'+esc(x.name)+' · '+fmtDate(x.date)+(x.user?' · '+esc(x.user):'')+'</div>'+statsHTML(x)+'<div id="sRow" style="margin-top:14px;display:flex;flex-wrap:wrap;gap:8px"></div>';
   const row=$('sRow'),btn=(t,cls,f)=>{const b=document.createElement('button');b.textContent=t;if(cls)b.className=cls;b.onclick=f;row.appendChild(b);return b};
-  if(S.st&&S.st.refresh){
+  if(x.strava&&x.strava!=='pending'){const a=document.createElement('a');a.href='https://www.strava.com/activities/'+x.strava;a.target='_blank';a.textContent='Uploadet – se på Strava ✓';a.style.cssText='align-self:center;color:var(--acc);font-weight:700';row.appendChild(a)}
+  else if(x.strava==='pending')row.insertAdjacentHTML('beforeend','<span class="note" style="align-self:center">Uploadet – Strava behandler stadig filen</span>');
+  else if(S.st&&S.st.refresh){
     if(S.stAuto)row.insertAdjacentHTML('beforeend','<span class="note" style="align-self:center">Uploades automatisk til Strava</span>');
     else btn(x.strava?'Upload igen til Strava':'Upload til Strava','pri',()=>{const y=histIndex().find(z=>z.id===id);if(y)stUpload(y,false)});
   }else btn('Strava (TCX)','',()=>{const t=localStorage.getItem('nsd_s_'+x.id)||'';exportFile('thorax_'+x.date.slice(0,16).replace(/[:T]/g,'-')+'.tcx',toTCX(x,t),'application/vnd.garmin.tcx+xml')});
@@ -1146,6 +1149,7 @@ async function stUpload(x,quiet){
     const ix=histIndex();const y=ix.find(z=>z.id===x.id);if(y){y.strava=d.activity_id||'pending';histSave(ix)}
     toast('Uploadet til Strava ✓'+(d.activity_id?'':'<br><span style="font-size:.5em">Strava behandler stadig filen – den dukker op om lidt</span>'));
     if($('hpanel').style.display==='block')buildHist();
+    if($('spanel').style.display==='block')showSummary(x.id);
   }catch(e){toast('Strava-upload fejlede<br><span style="font-size:.5em">'+e.message+'</span>')}
   ST.busy=false;
 }
@@ -1156,7 +1160,17 @@ $('stKeyBtn').onclick=async()=>{const k=$('stKey').value.trim();if(!k)return;S.s
 stShow();stHandleCallback();
 // joining from the board's QR code: display.html?rum=TONS turns the live board on for that room
 (()=>{try{const q=new URLSearchParams(location.search),r=(q.get('rum')||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,20);
-  if(r.length<2)return;S.live=true;S.liveRoom=r;save();
+  if(r.length<2)return;
+  if(!navigator.bluetooth){ // e.g. Safari after scanning with the iPhone camera: Bluetooth does not work here
+    const link=location.origin+location.pathname+'?rum='+r,p=$('spanel');
+    p.innerHTML='<b style="font-size:21px">Åbn linket i Bluefy</b><p style="margin:10px 0">Denne browser kan ikke bruge Bluetooth, så appen kan ikke forbinde til maskinen her. Kopiér linket, åbn <b>Bluefy</b>, og indsæt det i adressefeltet. Så slås live-tavlen til for rum <b>'+esc(r)+'</b>.</p>'+
+      '<input id="jLink" readonly value="'+esc(link)+'" style="width:100%;box-sizing:border-box;padding:9px;border-radius:8px;border:1px solid var(--line);background:var(--inp);color:var(--fg);font:inherit"><div style="margin-top:12px;display:flex;gap:8px"><button id="jCopy" class="pri">Kopiér link</button><button id="jClose">Luk</button></div>'+
+      '<p class="note" style="margin-top:10px">På Android: åbn linket i Chrome.</p>';
+    p.style.display='block';
+    $('jCopy').onclick=async()=>{const i=$('jLink');i.select();let ok=false;try{await navigator.clipboard.writeText(link);ok=true}catch(e){try{ok=document.execCommand('copy')}catch(_){}}$('jCopy').textContent=ok?'Kopieret ✓':'Markér og kopiér'};
+    $('jClose').onclick=()=>p.style.display='none';
+    return}
+  S.live=true;S.liveRoom=r;save();
   q.delete('rum');history.replaceState(null,'',location.pathname+(q.toString()?'?'+q:'')+location.hash);
   try{$('live').checked=true;$('liveRoom').value=r}catch(e){}liveShow();
   toast('Live-tavle slået til<br><span style="font-size:.5em">Rum '+esc(r)+(S.user?'':' · skriv dit navn under ⚙ → Navn')+'</span>')}catch(e){}})();
