@@ -11,6 +11,12 @@
 html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font-family:-apple-system,system-ui,Segoe UI,Roboto,sans-serif;-webkit-user-select:none;user-select:none}
 body{display:flex;flex-direction:column;height:100dvh;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 #top{display:flex;gap:8px;align-items:center;padding:8px 10px;border-bottom:1px solid var(--line)}
+#mini{display:none;align-items:center;gap:6px;padding:2px 12px;height:28px;border-bottom:1px solid var(--line);font-size:13px;color:var(--mut);cursor:pointer}
+body.topmin #top{display:none}body.topmin #mini{display:flex}
+#mini .dot{width:9px;height:9px;border-radius:50%;background:var(--line);flex:none}#mini .dot.on{background:var(--acc)}#mini .dot.bad{background:#e5484d}
+#mini .ml{margin-right:8px}#mini .mx{font-size:16px;color:var(--fg);padding-left:8px}
+#miniT{margin-left:auto;font-family:var(--nf);font-weight:var(--nw);font-size:20px;color:var(--fg);font-variant-numeric:tabular-nums}#miniT small{font-size:.6em;color:var(--mut);margin-left:.4em}
+#bMin{padding-left:12px;padding-right:12px}
 #status{flex:1;font-size:14px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #topT{font-family:var(--nf);font-weight:var(--nw);font-size:clamp(22px,4.2vmin,40px);line-height:1;white-space:nowrap;font-variant-numeric:tabular-nums;padding:0 4px}
 #topT small{font-size:.5em;color:var(--mut);font-weight:600;margin-left:.4em;letter-spacing:.02em}
@@ -95,7 +101,9 @@ textarea{width:100%;height:130px;background:var(--ta);color:var(--fg);border:1px
   <button id="bHR">♥ Puls</button>
   <button id="bDemo">Demo</button>
   <button id="bSet">⚙</button>
+  <button id="bMin" title="Skjul topbjælken">▴</button>
 </div>
+<div id="mini" title="Vis topbjælken"><span id="mDot" class="dot"></span><span class="ml">Maskine</span><span id="hDot" class="dot"></span><span class="ml">Puls</span><span id="lDot" class="dot"></span><span class="ml">Live</span><span id="miniT" class="num"></span><span class="mx">▾</span></div>
 <div id="grid"></div>
 <div id="mpanel" style="display:none;position:fixed;inset:10% 6%;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;z-index:6;overflow:auto">
   <div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:20px">Vælg maskine</b><button id="mClose">Luk</button></div>
@@ -137,7 +145,7 @@ textarea{width:100%;height:130px;background:var(--ta);color:var(--fg);border:1px
 </div>
 
 <div id="set">
-  <button id="bClose" class="pri">Luk indstillinger</button> <span class="note" style="margin-left:8px">Version 2.32</span>
+  <button id="bClose" class="pri">Luk indstillinger</button> <span class="note" style="margin-left:8px">Version 2.33</span>
   <h2>Felter</h2>
   <label><span>Antal felter</span><select id="nf"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></label>
   <div id="fsel"></div>
@@ -586,7 +594,17 @@ function buildGrid(){
     g.appendChild(d);
   });
 }
+function setTopMin(on){S.topMin=!!on;save();document.body.classList.toggle('topmin',S.topMin)}
+function renderMini(){
+  if(!S.topMin)return;
+  let mc=false;try{mc=!!(dev&&dev.gatt&&dev.gatt.connected)}catch(e){}
+  $('mDot').className='dot'+(mc||demoT?' on':dev?' bad':'');
+  $('hDot').className='dot'+(hrNow()?' on':HR.dev?' bad':'');
+  const ld=$('liveDot');$('lDot').className='dot'+(ld&&ld.style.display!=='none'?(ld.style.color==='rgb(61, 220, 132)'||ld.style.opacity==='1'?' on':' bad'):'');
+  const t=$('topT'),h=S.topTime===false?'':(t?t.innerHTML:'');if($('miniT').innerHTML!==h)$('miniT').innerHTML=h;
+}
 function renderTopT(){
+  renderMini();
   const e=$('topT');if(!e)return;
   if(S.topTime===false){e.className='off';return}
   const el=T.elapsed();let h=mmss(el),sub='';
@@ -781,7 +799,7 @@ function statsHTML(x){const e=sumExtra(x),c=(l,v)=>'<div><div style="color:var(-
         return '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:6px 12px">'+
         c('Aktiv tid',x.active?mmss(x.active):'—')+c('Tid i alt',mmss(x.dur))+c('Gns tid/1000 m',e.pace??'—')+c('Gns watt',(x.avgW??'—')+' W')+
         c('Distance',(x.dist/1000).toFixed(3)+' km')+c('Gns slag/min',x.spm??'—')+c('Gns hastighed',(e.kmh??'—')+' km/t')+(x.avgHR?c('Puls gns/maks',x.avgHR+'/'+x.maxHR):'')+
-        c('Maks watt',(x.maxW??'—')+' W')+(x.avgW&&x.kg?c('Watt/kg',(x.avgW/x.kg).toFixed(2)):'')+c('Kalorier',(e.kcal??'—')+' kcal')+'</div>'}
+        c('Maks watt',(x.maxW??'—')+' W')+(x.avgW&&x.kg?c('Watt/kg',(x.avgW/x.kg).toFixed(2)):'')+'</div>'}
 function sumExtra(x){const km=x.dist>0?x.dist/1000:0,act=x.active||x.dur;
   return{pace:km>0?mmss(act/km):null,kmh:act>0?(x.dist/act*3.6).toFixed(1):null,kcal:x.avgW?Math.round(x.avgW*x.dur/1000/4.184/0.24):null}}
 function summaryCSV(ix){const h='dato,navn,pas,varighed_s,aktiv_s,distance_m,gns_tid_1000m,gns_kmt,slag,gns_spm,gns_watt,max_watt,gns_puls,max_puls,kcal,kg';
@@ -848,6 +866,8 @@ function showSummary(id){
   $('sClose').onclick=()=>p.style.display='none';
   p.style.display='block';
 }
+$('bMin').onclick=()=>setTopMin(true);$('mini').onclick=()=>setTopMin(false);
+document.body.classList.toggle('topmin',!!S.topMin);
 let gMode='up';
 function gShow(m){gMode=m;document.querySelectorAll('#gpanel .gt').forEach(b=>b.className='gt'+(b.dataset.m===m?' pri':''));
   $('gTime').style.display=m==='down'?'block':'none';$('gDist').style.display=m==='dist'?'block':'none'}
@@ -933,6 +953,7 @@ function machineName(raw){return (raw||'').replace(/\0/g,'').replace(/_+/g,' ').
 const BT={manualOff:false,reconn:false,attachT:0,ch:null,devs:new WeakSet(),chs:new WeakSet()};
 function machLost(d){
   if(d!==dev)return;
+  if(S.topMin&&!BT.manualOff)setTopMin(false); // show the connection status when the machine drops out
   setStatus('Forbindelse tabt – tryk Forbind',false);$('bConn').textContent='Forbind';
   if(BT.manualOff||BT.reconn||performance.now()-BT.attachT<12000)return;
   machReconnect(d);
