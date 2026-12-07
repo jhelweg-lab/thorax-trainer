@@ -145,7 +145,7 @@ textarea{width:100%;height:130px;background:var(--ta);color:var(--fg);border:1px
 </div>
 
 <div id="set">
-  <button id="bClose" class="pri">Luk indstillinger</button> <span class="note" style="margin-left:8px">Version 2.33</span>
+  <button id="bClose" class="pri">Luk indstillinger</button> <span class="note" style="margin-left:8px">Version 2.34</span>
   <h2>Felter</h2>
   <label><span>Antal felter</span><select id="nf"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></label>
   <div id="fsel"></div>
@@ -600,7 +600,8 @@ function renderMini(){
   let mc=false;try{mc=!!(dev&&dev.gatt&&dev.gatt.connected)}catch(e){}
   $('mDot').className='dot'+(mc||demoT?' on':dev?' bad':'');
   $('hDot').className='dot'+(hrNow()?' on':HR.dev?' bad':'');
-  const ld=$('liveDot');$('lDot').className='dot'+(ld&&ld.style.display!=='none'?(ld.style.color==='rgb(61, 220, 132)'||ld.style.opacity==='1'?' on':' bad'):'');
+  // live: green = sending, red = a real send error, grey = on but waiting (not connected / not started yet)
+  $('lDot').className='dot'+(!liveOn()?'':(LV.ok&&Date.now()-LV.ok<8000)?' on':LV.err?' bad':'');
   const t=$('topT'),h=S.topTime===false?'':(t?t.innerHTML:'');if($('miniT').innerHTML!==h)$('miniT').innerHTML=h;
 }
 function renderTopT(){
@@ -828,7 +829,7 @@ function buildHist(){
   ix.forEach(x=>{const d=document.createElement('div');d.style.cssText='border-top:1px solid var(--line);padding:10px 0';
     let lab=null;if(HS.on){lab=document.createElement('label');lab.style.cssText='display:flex;justify-content:flex-start;align-items:center;gap:10px;font-weight:700;margin:0 0 4px;padding:0;cursor:pointer';
       const cb=document.createElement('input');cb.type='checkbox';cb.checked=HS.ids.has(x.id);cb.style.cssText='width:24px;height:24px;min-width:24px';
-      cb.onchange=()=>{if(cb.checked)HS.ids.add(x.id);else HS.ids.delete(x.id);hSelBar()};
+      cb.onchange=()=>{if(cb.checked)HS.ids.add(x.id);else HS.ids.delete(x.id);HS.armed=false;hSelBar()};
       lab.appendChild(cb);lab.appendChild(document.createTextNode(isDemoLike(x)?'Vælg (ligner demo)':'Vælg'))}
     const has=(()=>{try{return localStorage.getItem('nsd_s_'+x.id)!=null}catch(e){return false}})();
     d.innerHTML='<div style="display:flex;justify-content:space-between;gap:8px"><b>'+fmtDate(x.date)+'</b><span style="color:var(--mut)">'+esc(x.user||'')+'</span></div>'+
@@ -862,7 +863,7 @@ function showSummary(id){
     if(S.stAuto)row.insertAdjacentHTML('beforeend','<span class="note" style="align-self:center">Uploades automatisk til Strava</span>');
     else btn(x.strava?'Upload igen til Strava':'Upload til Strava','pri',()=>{const y=histIndex().find(z=>z.id===id);if(y)stUpload(y,false)});
   }else btn('Strava (TCX)','',()=>{const t=localStorage.getItem('nsd_s_'+x.id)||'';exportFile('thorax_'+x.date.slice(0,16).replace(/[:T]/g,'-')+'.tcx',toTCX(x,t),'application/vnd.garmin.tcx+xml')});
-  btn('Historik','',()=>{p.style.display='none';buildHist();$('hpanel').style.display='block'});
+  btn('Historik','',()=>{p.style.display='none';hMode='all';$('hTests').textContent='5000 m-tests';HS.on=false;HS.ids.clear();HS.armed=false;buildHist();$('hpanel').style.display='block'});
   $('sClose').onclick=()=>p.style.display='none';
   p.style.display='block';
 }
