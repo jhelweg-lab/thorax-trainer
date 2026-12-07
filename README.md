@@ -1,6 +1,6 @@
 Nordic Strong Ski Machine (also knovn as Thorax Trainer) App. Use it in bluefy ios app (or with android directly in chrome as web-app)  : https://jhelweg-lab.github.io/thorax-trainer/display.html
 demo
-Thorax Trainer Display er en gratis web-app, der viser data fra Nordic Strong-/Thorax￾skimaskinen i store, læsbare felter. Den viser slagfrekvens, watt, distance, hastighed, tid og puls, kører holdets træningsprogrammer trin for trin, gemmer dine pas, uploader til Strava og kan sende dine tal til en fælles live-tavle på TV. Denne manual gælder version 2.24.
+Thorax Trainer Display er en gratis web-app, der viser data fra Nordic Strong-/Thorax￾skimaskinen i store, læsbare felter. Den viser slagfrekvens, watt, distance, hastighed, tid og puls, kører holdets træningsprogrammer trin for trin, gemmer dine pas, uploader til Strava og kan sende dine tal til en fælles live-tavle på TV. Denne manual gælder version 2.34.
 Du skal bruge:
 iPhone/iPad: appen Bluefy (gratis i App Store). Safari kan ikke bruges, fordi den ikke understøtter Bluetooth fra websider.
 Android: almindelig Chrome.
