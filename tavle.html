@@ -41,7 +41,7 @@ header{display:flex;align-items:center;gap:1.5vw;height:9vh;flex:none}
 .nm{display:flex;align-items:center;gap:1.2vw}
 .nmt{flex:0 0 54%;min-width:0}
 .trk{position:relative;flex:1;min-width:0;height:calc(var(--rh)*.26);background:rgba(255,255,255,.07);border-radius:calc(var(--rh)*.13);overflow:hidden}
-.trk i{position:absolute;left:0;top:0;bottom:0;border-radius:inherit;background:linear-gradient(90deg,#1a8f50,#3ddc84);box-shadow:0 0 calc(var(--rh)*.15) rgba(61,220,132,.35)}
+.trk i{position:absolute;left:0;top:0;bottom:0;transition:width 1.8s linear;border-radius:inherit;background:linear-gradient(90deg,#1a8f50,#3ddc84);box-shadow:0 0 calc(var(--rh)*.15) rgba(61,220,132,.35)}
 .row.first .trk i{background:linear-gradient(90deg,#3ddc84,#9cf5c2)}
 .row.stale .trk i,.row.idle .trk i{background:#5b6672;box-shadow:none}
 .row.fin .trk i{background:linear-gradient(90deg,#3ddc84,#c8ffe0)}
@@ -245,7 +245,11 @@ function render(){
   els.forEach((el,id)=>{if(!P.has(id)){el.remove();els.delete(id)}});
   list.forEach((o,i)=>{
     const d=o.d;let el=els.get(o.id);
-    if(!el){el=document.createElement('div');el.className='row';el.innerHTML='<div class="box"><div class="in grid"></div></div>';rowsEl.appendChild(el);els.set(o.id,el)}
+    if(!el){el=document.createElement('div');el.className='row';
+      // the row's parts are made once; later renders only change what differs, so the bar can glide
+      el.innerHTML='<div class="box"><div class="in grid"><div class="rk num"></div><div class="nm"><div class="nmt"></div><div class="trk"><i></i><em></em></div></div><div class="c"></div><div class="c"></div><div class="c"></div><div class="c"></div><div class="c"></div><div class="c"></div><div class="c"></div></div></div>';
+      const q=el.querySelector('.in').children;el._p={rk:q[0],nmt:el.querySelector('.nmt'),bar:el.querySelector('.trk i'),c:[...q].slice(2)};
+      rowsEl.appendChild(el);els.set(o.id,el)}
     const running=!!d.r&&!o.stale,idle=!d.r;
     const raceRow=race&&SORT==='d';
     el.className='row'+(i%2?' alt':'')+(i===0&&(raceRow?(o.gd>0||o.fin):lead>0)?' first':'')+(o.stale?' stale':'')+(idle&&!o.fin?' idle':'')+(o.fin&&raceRow?' fin':'');
@@ -259,16 +263,19 @@ function render(){
     else if(raceRow&&o.rc)dcell='<span class="v num">'+Math.round(o.gd)+'</span><span class="u">m</span><div class="sub">'+(o.gd>150&&(d.gt||0)>20?'slut ≈ '+mmss((d.gt||0)/o.gd*G):'')+'</div>';
     else dcell='<span class="v num">'+fmtD(d.d||0)+'</span><span class="u">'+((d.d||0)>=10000?'km':'m')+'</span><div class="sub">'+gap+'</div>';
     const hr=d.hr?'<span class="hr num z'+(d.z||0)+'">'+d.hr+'</span>':'<span class="v num" style="color:var(--mut)">–</span>';
-    el.querySelector('.in').innerHTML=
-      '<div class="rk num">'+(i+1)+'</div>'+
-      '<div class="nm"><div class="nmt"><b>'+esc(d.n||'Uden navn')+'</b><span>'+esc([d.m,status].filter(Boolean).join(' · ')||' ')+'</span></div><div class="trk"><i style="width:'+pc.toFixed(1)+'%"></i><em></em></div></div>'+
-      '<div class="c'+(SORT==='d'?' srt':'')+'">'+dcell+'</div>'+
-      '<div class="c wc'+(SORT==='w'?' srt':'')+'"><span class="v num">'+(o.stale?'–':(d.w||0))+'</span><span class="u">W</span><div class="sub">'+(d.mw?'maks '+d.mw:'')+'</div></div>'+
-      '<div class="c x sm'+(SORT==='av'?' srt':'')+'"><span class="v num">'+(running&&kmh(d)>0?fmtV(kmh(d)):'–')+'</span><span class="u">km/t</span><div class="sub">'+(avgKmh(d)>0?'gns '+fmtV(avgKmh(d)):'')+'</div></div>'+
-      '<div class="c x kc sm'+(SORT==='k'?' srt':'')+'"><span class="v num">'+(d.k!=null&&running?fmtK(d.k):'–')+'</span><div class="sub">'+(d.ak!=null?'gns '+fmtK(d.ak):(d.k==null?'ingen vægt':''))+'</div></div>'+
-      '<div class="c y sm"><span class="v num">'+(running&&d.s?d.s:'–')+'</span><div class="sub"></div></div>'+
-      '<div class="c">'+hr+'<div class="sub">'+(d.hr&&d.z?'zone '+d.z:'')+'</div></div>'+
-      '<div class="c x sm"><span class="v num">'+mmss(t)+'</span><div class="sub"></div></div>';
+    const P=el._p,setH=(e,h)=>{if(e._h!==h){e._h=h;e.innerHTML=h}},setC=(e,c)=>{if(e.className!==c)e.className=c};
+    setH(P.rk,String(i+1));
+    setH(P.nmt,'<b>'+esc(d.n||'Uden navn')+'</b><span>'+esc([d.m,status].filter(Boolean).join(' · ')||' ')+'</span>');
+    {const w=pc.toFixed(1)+'%';if(P.bar.style.width!==w)P.bar.style.width=w}
+    const cells=[
+      ['c'+(SORT==='d'?' srt':''),dcell],
+      ['c wc'+(SORT==='w'?' srt':''),'<span class="v num">'+(o.stale?'–':(d.w||0))+'</span><span class="u">W</span><div class="sub">'+(d.mw?'maks '+d.mw:'')+'</div>'],
+      ['c x sm'+(SORT==='av'?' srt':''),'<span class="v num">'+(running&&kmh(d)>0?fmtV(kmh(d)):'–')+'</span><span class="u">km/t</span><div class="sub">'+(avgKmh(d)>0?'gns '+fmtV(avgKmh(d)):'')+'</div>'],
+      ['c x kc sm'+(SORT==='k'?' srt':''),'<span class="v num">'+(d.k!=null&&running?fmtK(d.k):'–')+'</span><div class="sub">'+(d.ak!=null?'gns '+fmtK(d.ak):(d.k==null?'ingen vægt':''))+'</div>'],
+      ['c y sm','<span class="v num">'+(running&&d.s?d.s:'–')+'</span><div class="sub"></div>'],
+      ['c',hr+'<div class="sub">'+(d.hr&&d.z?'zone '+d.z:'')+'</div>'],
+      ['c x sm','<span class="v num">'+mmss(t)+'</span><div class="sub"></div>']];
+    cells.forEach((x,k)=>{setC(P.c[k],x[0]);setH(P.c[k],x[1])});
   });
   // common program step (most frequent among running participants)
   const cnt={};list.forEach(o=>{if(o.d.r&&!o.stale&&o.d.st){const k=o.d.st;(cnt[k]=cnt[k]||[]).push(o)}});

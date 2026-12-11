@@ -145,7 +145,7 @@ textarea{width:100%;height:130px;background:var(--ta);color:var(--fg);border:1px
 </div>
 
 <div id="set">
-  <button id="bClose" class="pri">Luk indstillinger</button> <span class="note" style="margin-left:8px">Version 2.34</span>
+  <button id="bClose" class="pri">Luk indstillinger</button> <span class="note" style="margin-left:8px">Version 2.35</span>
   <h2>Felter</h2>
   <label><span>Antal felter</span><select id="nf"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></label>
   <div id="fsel"></div>
@@ -220,6 +220,12 @@ textarea{width:100%;height:130px;background:var(--ta);color:var(--fg);border:1px
   <label><span>Strava-nøgle</span><input type="text" id="stKey" placeholder="indsæt kun hvis du fik en nøgle i Safari"></label>
   <button id="stKeyBtn">Brug nøgle</button>
   </details>
+  <h2>Sikkerhedskopi</h2>
+  <p class="note">Gem alt på denne enhed i én fil: indstillinger, kendte maskiner, pas, 5000 m-tests og programvalg. Brug den, hvis du skifter telefon, eller før du rydder Bluefys data. Din Strava-forbindelse kommer ikke med; den forbinder du igen.</p>
+  <label><span><input type="checkbox" id="bkLogs" style="min-width:auto"> Tag de detaljerede sekund-logs med (større fil)</span></label>
+  <button id="bkExp" class="pri">Eksportér sikkerhedskopi</button> <button id="bkImp">Indlæs sikkerhedskopi</button>
+  <input type="file" id="bkFile" accept=".json,application/json" style="display:none">
+  <div id="bkMsg" class="note"></div>
   <h2>Bluetooth</h2>
   <label><span><input type="checkbox" id="allDev" style="min-width:auto"> Vis alle Bluetooth-enheder</span></label>
   <p class="note">Normalt vises kun Nordic-maskiner (navn der starter med "NSTR"). Slå til, hvis listen er tom.</p>
@@ -644,7 +650,7 @@ function renderProg(t){
     // big: the live countdown/progress; small (right): the goal itself
     ve.textContent=c;{const L=Math.max(4,c.length);if(ve.dataset.L!==String(L)){ve.dataset.L=String(L);ve.dataset.t='';
       ve.style.fontSize='calc(var(--nz)*min('+(150/L).toFixed(1)+'cqw,46cqh))'}}
-    nx.textContent=sub;cd.textContent=title;cd.style.fontSize='calc(var(--nz)*min(9cqw,13cqh))';cd.style.color='var(--mut)';t.className='tile prog '+(m==='up'?'':ts.cls);
+    {const pl=pbLine();nx.textContent=pl?pl.txt:sub;nx.style.color=pl?(pl.ahead?'var(--acc)':'#e5484d'):''}cd.textContent=title;cd.style.fontSize='calc(var(--nz)*min(9cqw,13cqh))';cd.style.color='var(--mut)';t.className='tile prog '+(m==='up'?'':ts.cls);
     t.querySelectorAll('.skip').forEach(sk=>sk.style.display='none');return}
   t.querySelectorAll('.skip').forEach(sk=>sk.style.display='');{const bk=t.querySelector('.skip.back');if(bk)bk.style.visibility=(PG.i>0||PG.done)?'':'hidden'}
   cd.style.fontSize='';cd.style.color='';
@@ -652,7 +658,7 @@ function renderProg(t){
   if(ve.dataset.t!==g.text){ve.dataset.t=g.text;ve.textContent=g.text.replace(/-/g,'\u2011');const L=Math.max(6,g.text.length);
     // fit text: approx 0.5em per char, up to 2 lines
     const one=170/L, two=340/L;ve.style.fontSize='calc(var(--nz)*'+(L<=14?'min('+one.toFixed(1)+'cqw,34cqh)':'min('+two.toFixed(1)+'cqw,20cqh)')+')'}
-  nx.textContent=g.next;
+  {const pl=pbLine();nx.textContent=pl?pl.txt:g.next;nx.style.color=pl?(pl.ahead?'var(--acc)':'#e5484d'):''}
   cd.textContent=g.isTime?mmss(g.main):Math.round(g.main)+' m';
   t.className='tile prog '+g.cls;
 }
@@ -670,6 +676,28 @@ function storeSet(key,val){
   return false;
 }
 function histSave(ix){return storeSet('nsd_hist',JSON.stringify(ix))}
+// second-by-second logs live in IndexedDB (no 5 MB ceiling); localStorage only if IndexedDB is unavailable
+const LogDB=(()=>{
+  let dbp=null,ok='indexedDB' in window;const ids=new Set();
+  const open=()=>dbp||(dbp=new Promise((res,rej)=>{try{const r=indexedDB.open('thorax',1);r.onupgradeneeded=()=>r.result.createObjectStore('logs');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}catch(e){rej(e)}}));
+  const tx=(mode,fn)=>open().then(db=>new Promise((res,rej)=>{const t=db.transaction('logs',mode),r=fn(t.objectStore('logs'));t.oncomplete=()=>res(r&&r.result);t.onerror=t.onabort=()=>rej(t.error)}));
+  const lsIds=()=>{const a=[];try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(/^nsd_s_\d+$/.test(k))a.push(+k.slice(6))}}catch(e){}return a};
+  return{ids,
+    async init(){
+      if(ok){try{(await tx('readonly',st=>st.getAllKeys())).forEach(k=>ids.add(+k))}catch(e){ok=false}}
+      for(const id of lsIds()){ // move old logs out of localStorage
+        if(ok){try{const v=localStorage.getItem('nsd_s_'+id);await tx('readwrite',st=>st.put(v,id));localStorage.removeItem('nsd_s_'+id)}catch(e){}}
+        ids.add(id)}
+    },
+    async get(id){if(ok){try{const v=await tx('readonly',st=>st.get(id));if(v!=null)return v}catch(e){}}try{return localStorage.getItem('nsd_s_'+id)}catch(e){return null}},
+    async put(id,text){ids.add(id);if(ok){try{await tx('readwrite',st=>st.put(text,id));return true}catch(e){}}return storeSet('nsd_s_'+id,text)},
+    async del(id){ids.delete(id);if(ok){try{await tx('readwrite',st=>st.delete(id))}catch(e){}}try{localStorage.removeItem('nsd_s_'+id)}catch(e){}},
+    async all(){const out={};for(const id of ids){const v=await this.get(id);if(v!=null)out[id]=v}return out},
+    has:id=>ids.has(id),usesDB:()=>ok};
+})();
+const logName=(x,ext)=>'thorax_'+x.date.slice(0,16).replace(/[:T]/g,'-')+ext;
+async function exportLog(x,kind){const t=(await LogDB.get(x.id))||'';
+  if(kind==='csv')exportFile(logName(x,'.csv'),t);else exportFile(logName(x,'.tcx'),toTCX(x,t),'application/vnd.garmin.tcx+xml')}
 function sessionName(){if(S.tmode==='prog'){const p=curProg();return (p?p.name:'Program')+(T.part==='opv'?' – første serie':T.part==='hoved'?' – hovedserie':'')}return S.tmode==='int'?'Interval':S.tmode==='down'?'Tidsmål '+mmss((S.tdown||0)*60):S.tmode==='dist'?'Distancemål '+(S.tdist||0)+' m':'Fri træning'}
 // ---------- 5000 m tests ----------
 // a finished 5000 m: the distance step of a test program, or a 5000 m distance goal
@@ -681,11 +709,33 @@ function testNow(el,aw){
   let m='';try{if(dev&&dev.gatt&&dev.gatt.connected)m=(S.known||{})[dev.id]||''}catch(e){}
   // average watt belongs to the test only when the session holds nothing else
   const w=(S.tmode==='dist'||T.part==='hoved')&&aw!=null?Math.round(aw):null;
-  return {t:Math.round(t),src:'app',m,w};
+  const r={t:Math.round(t),src:'app',m,w};
+  const sp=TS.m.slice(0,50);if(sp.length===49)sp.push(Math.round(t*10)/10);if(sp.length===50)r.s=sp; // time at every 100 m
+  return r;
 }
+// ---- live tracking during a 5000 m test: time at every 100 m, compared with the best test ----
+const TS={key:null,m:[],pb:null};
+function testCur(){
+  if(S.tmode==='prog'&&!PG.done){const p=curProg(),st=p&&p.steps[PG.i];if(st&&st.d===5000)return{dd:session.dist-PG.d0,tt:T.elapsed()-PG.t0,key:'p'+PG.i+'_'+T.sid}}
+  if(S.tmode==='dist'&&S.tdist===5000&&!T.finished&&T.elapsed()>0)return{dd:session.dist,tt:T.elapsed(),key:'d'+T.sid};
+  return null;
+}
+function bestTest(){let man=[];try{man=JSON.parse(localStorage.getItem('nsd_tests_man')||'[]')}catch(e){}
+  const a=histIndex().filter(x=>x.test).map(x=>({t:x.test.t,s:x.test.s,old:x.date<'2026-11-17'})).concat(man.map(y=>({t:y.t})));
+  return a.length?a.sort((p,q)=>p.t-q.t)[0]:null}
+function testTrack(){const c=testCur();if(!c)return;
+  if(TS.key!==c.key){TS.key=c.key;TS.m=[];TS.pb=bestTest()}
+  while(TS.m.length<50&&c.dd>=(TS.m.length+1)*100)TS.m.push(Math.round(c.tt*10)/10)}
+// PB's time at a distance, and distance at a time (linear between 100 m marks; even pace if no splits)
+function pbT(pb,d){if(!pb.s)return pb.t*d/5000;const k=Math.floor(d/100),t0=k?pb.s[k-1]:0,t1=pb.s[Math.min(49,k)];return k>=50?pb.s[49]:t0+(t1-t0)*(d-k*100)/100}
+function pbD(pb,t){if(!pb.s)return 5000*t/pb.t;let k=0;while(k<50&&pb.s[k]<t)k++;if(k>=50)return 5000;const t0=k?pb.s[k-1]:0,t1=pb.s[k];return k*100+100*(t-t0)/Math.max(0.1,t1-t0)}
+function pbLine(){const c=testCur();if(!c||!TS.pb||c.dd<50||c.tt<5)return null;
+  const dm=c.dd-pbD(TS.pb,c.tt),ds=c.tt-pbT(TS.pb,c.dd),ahead=dm>=0;
+  return{txt:'vs. bedste'+(TS.pb.s?'':' (jævnt tempo)')+': '+(ahead?'+':'−')+Math.abs(Math.round(dm))+' m · '+(ds<=0?'−':'+')+mmss(Math.abs(ds)),ahead}}
+// 1000 m splits from the 100 m marks
+function kmSplits(s){if(!s||s.length<50)return null;const km=[9,19,29,39,49].map(i=>s[i]);return km.map((t,i)=>t-(i?km[i-1]:0))}
 // tests saved before 2.27: find the 5000 m in the second-by-second log, while it is still stored
-function testFromLog(x){
-  let csv=null;try{csv=localStorage.getItem('nsd_s_'+x.id)}catch(e){}
+function testFromLog(x,csv){
   if(!csv)return null;
   const L=csv.trim().split('\n'),h=L[0].split(','),iT=h.indexOf('t_s'),iD=h.indexOf('distance'),iF=h.indexOf('fase');
   if(iT<0||iD<0)return null;
@@ -696,12 +746,16 @@ function testFromLog(x){
   for(;i<rows.length;i++)if(rows[i].d-d0>=5000)return {t:Math.round(rows[i].t-t0),src:'log',m:'',w:null};
   return null;
 }
+async function recoverTests(){
+  const ix=histIndex();let dirty=false;
+  for(const x of ix){if(!x.test&&!x.testChk&&/5000/.test(x.name)){x.testChk=1;const r=testFromLog(x,await LogDB.get(x.id));if(r)x.test=r;dirty=true}}
+  if(dirty)histSave(ix);return dirty;
+}
 function testsAll(){
   const ix=histIndex();let dirty=false;
-  ix.forEach(x=>{if(!x.test&&!x.testChk&&/5000/.test(x.name)){x.testChk=1;const r=testFromLog(x);if(r)x.test=r;dirty=true}});
-  if(dirty)histSave(ix);
+
   let man=[];try{man=JSON.parse(localStorage.getItem('nsd_tests_man')||'[]')}catch(e){}
-  const a=ix.filter(x=>x.test).map(x=>({id:x.id,date:x.date,t:x.test.t,w:x.test.w,m:x.test.m,src:x.test.src,old:x.date<'2026-11-17'}))
+  const a=ix.filter(x=>x.test).map(x=>({id:x.id,date:x.date,t:x.test.t,w:x.test.w,m:x.test.m,s:x.test.s,src:x.test.src,old:x.date<'2026-11-17'}))
     .concat(man.map(y=>({id:y.id,date:y.date,t:y.t,w:y.w,m:'',src:'NS',man:true,old:false})));
   return a.sort((p,q)=>p.date<q.date?-1:1);
 }
@@ -720,6 +774,7 @@ function testsChart(a){
   return '<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;height:auto;margin:6px 0 10px" role="img" aria-label="5000 m-tid over sæsonen">'+g+'</svg>';
 }
 function buildTests(){
+  if(!buildTests.rec){buildTests.rec=1;recoverTests().then(ch=>{if(ch&&hMode==='tests')buildTests()})}
   const box=$('hlist'),a=testsAll(),best=a.length?Math.min(...a.map(x=>x.t)):null;
   let h='<h3 style="margin:10px 0 2px">5000 m-tests</h3><p class="note">Tæller automatisk, når du gennemfører en 5000 m-test i programmet eller et distancemål på 5000 m. Kun pas på denne enhed. Tests før 17. nov. 2026 er målt før den sidste kalibrering og er lidt for hurtige.</p>';
   if(!a.length)h+='<p class="note">Ingen tests endnu.</p>';
@@ -728,7 +783,8 @@ function buildTests(){
     a.slice().reverse().forEach((x,j,r)=>{const prev=r[j+1],dlt=prev?x.t-prev.t:null;
       const tag=[x.t===best?'★ bedste':'',x.src==='NS'?'NS':'',x.old?'før kalibrering':'',x.m||''].filter(Boolean).join(' · ');
       h+='<tr style="border-top:1px solid var(--line)"><td style="padding:6px 4px">'+new Date(x.date).toLocaleDateString('da-DK',{day:'numeric',month:'short',year:'numeric'})+'</td><td style="font-weight:700">'+mmss(x.t)+'</td><td>'+(x.w!=null?x.w+' W':'—')+'</td><td>'+mmss(x.t/5)+'</td>'+
-        '<td style="color:'+(dlt==null?'var(--mut)':dlt<0?'var(--acc)':'#e5484d')+'">'+(dlt==null?'–':(dlt<0?'−':'+')+mmss(Math.abs(dlt)))+'</td><td style="color:var(--mut);font-size:13px">'+esc(tag)+(x.man?' <button data-del="'+x.id+'" style="padding:2px 8px;font-size:12px">Slet</button>':'')+'</td></tr>'});
+        '<td style="color:'+(dlt==null?'var(--mut)':dlt<0?'var(--acc)':'#e5484d')+'">'+(dlt==null?'–':(dlt<0?'−':'+')+mmss(Math.abs(dlt)))+'</td><td style="color:var(--mut);font-size:13px">'+esc(tag)+(x.man?' <button data-del="'+x.id+'" style="padding:2px 8px;font-size:12px">Slet</button>':'')+'</td></tr>'+
+        (kmSplits(x.s)?'<tr><td></td><td colspan="5" class="note" style="padding:0 4px 6px">1000 m-splits: '+kmSplits(x.s).map(mmss).join(' · ')+'</td></tr>':'')});
     h+='</table>';
   }
   h+='<div style="margin-top:14px;border-top:1px solid var(--line);padding-top:10px"><b>Tilføj resultat manuelt</b> <span class="note">(fx fra Nordic Strong-appen)</span><div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:6px;align-items:center">'+
@@ -749,6 +805,28 @@ function buildTests(){
     if(!storeSet('nsd_tests_man',JSON.stringify(man))){msg('Kunne ikke gemme – browserens lager er fuldt. Eksportér og slet gamle pas under Alle pas.');return}
     buildTests();const ok=$('tmMsg');if(ok){ok.textContent='Gemt ✓';ok.style.color='var(--acc)'}};
 }
+// ---------- backup / restore ----------
+async function backupJSON(withLogs){
+  const set=Object.assign({},S);delete set.st;delete set.liveId; // no Strava keys, no device id in the file
+  let man=[];try{man=JSON.parse(localStorage.getItem('nsd_tests_man')||'[]')}catch(e){}
+  const o={app:'thorax-trainer-display',v:1,date:new Date().toISOString(),settings:set,hist:histIndex(),testsManual:man};
+  if(withLogs)o.logs=await LogDB.all();
+  return JSON.stringify(o);
+}
+$('bkExp').onclick=async()=>{const n=new Date(),p=v=>String(v).padStart(2,'0');
+  exportFile('thorax_sikkerhedskopi_'+n.getFullYear()+'-'+p(n.getMonth()+1)+'-'+p(n.getDate())+'.json',await backupJSON($('bkLogs').checked),'application/json')};
+$('bkImp').onclick=()=>$('bkFile').click();
+$('bkFile').onchange=async()=>{const f=$('bkFile').files[0];$('bkFile').value='';if(!f)return;const m=$('bkMsg');
+  let o;try{o=JSON.parse(await f.text())}catch(e){m.textContent='Filen kunne ikke læses.';return}
+  if(!o||o.app!=='thorax-trainer-display'){m.textContent='Det er ikke en sikkerhedskopi fra denne app.';return}
+  // merge: sessions and manual tests are added (nothing on this device is deleted); settings are taken from the file
+  const ix=histIndex(),have=new Set(ix.map(x=>x.id));let nS=0;(o.hist||[]).forEach(x=>{if(x&&x.id&&!have.has(x.id)){ix.push(x);nS++}});ix.sort((a,b)=>b.id-a.id);histSave(ix);
+  let man=[];try{man=JSON.parse(localStorage.getItem('nsd_tests_man')||'[]')}catch(e){}const hm=new Set(man.map(y=>y.id));let nT=0;
+  (o.testsManual||[]).forEach(y=>{if(y&&!hm.has(y.id)){man.push(y);nT++}});storeSet('nsd_tests_man',JSON.stringify(man));
+  let nL=0;for(const [id,v] of Object.entries(o.logs||{})){if(!LogDB.has(+id)){await LogDB.put(+id,v);nL++}}
+  if(o.settings){const keep={st:S.st,liveId:S.liveId};Object.assign(S,o.settings,keep);save();try{applyTheme();applyFont();buildGrid();loadPrograms();buildSettings();buildLevels()}catch(e){}}
+  m.textContent='Indlæst: '+nS+' pas, '+nT+' manuelle tests'+(nL?', '+nL+' logs':'')+' og indstillinger. Appen genindlæses …';
+  setTimeout(()=>location.reload(),1800)};
 let hMode='all';
 function saveSession(announce,quiet){
   const el=T.elapsed();if(el<60||session.strokes<20||!T.sid)return false;
@@ -761,9 +839,7 @@ function saveSession(announce,quiet){
   {const tr=testNow(el,aw),prev=histIndex().find(x=>x.id===sm.id);if(tr)sm.test=tr;else if(prev&&prev.test)sm.test=prev.test}
   const ix=histIndex().filter(x=>x.id!==sm.id);ix.unshift(sm);ix.sort((a,b)=>b.id-a.id);
   const body=HDR+LOG.join('\n');
-  try{localStorage.setItem('nsd_s_'+sm.id,body)}catch(e){/* full: drop oldest detailed logs, keep summaries */
-    for(let i=ix.length-1;i>0;i--){try{localStorage.removeItem('nsd_s_'+ix[i].id)}catch(_){}
-      try{localStorage.setItem('nsd_s_'+sm.id,body);break}catch(_){}}}
+  LogDB.put(sm.id,body);
   if(!histSave(ix)){if(announce)toast('Kunne ikke gemme passet – lageret er fuldt.<br><span style="font-size:.5em">Eksportér og slet gamle pas under Historik.</span>');return false}
   if(announce&&S.stAuto&&S.st&&S.st.refresh){const id=sm.id;setTimeout(()=>{const y=histIndex().find(z=>z.id===id);if(y&&!y.strava)stUpload(y,true)},300)}
   if(announce&&!quiet&&!T.announced){T.announced=true;showSummary(sm.id)}
@@ -819,7 +895,7 @@ function hSelBar(){
   $('hAllSel').onclick=()=>{histIndex().forEach(x=>HS.ids.add(x.id));HS.armed=false;buildHist()};
   $('hSelX').onclick=()=>{HS.on=false;HS.ids.clear();HS.armed=false;buildHist()};
   $('hDel').onclick=()=>{if(!HS.ids.size)return;if(!HS.armed){HS.armed=true;hSelBar();return}
-    const del=HS.ids;histSave(histIndex().filter(y=>!del.has(y.id)));del.forEach(id=>{try{localStorage.removeItem('nsd_s_'+id)}catch(e){}});
+    const del=HS.ids;histSave(histIndex().filter(y=>!del.has(y.id)));del.forEach(id=>LogDB.del(id));
     const k=del.size;HS.on=false;HS.ids=new Set();HS.armed=false;buildHist();toast(k+' pas slettet')};
 }
 function buildHist(){
@@ -831,38 +907,41 @@ function buildHist(){
       const cb=document.createElement('input');cb.type='checkbox';cb.checked=HS.ids.has(x.id);cb.style.cssText='width:24px;height:24px;min-width:24px';
       cb.onchange=()=>{if(cb.checked)HS.ids.add(x.id);else HS.ids.delete(x.id);HS.armed=false;hSelBar()};
       lab.appendChild(cb);lab.appendChild(document.createTextNode(isDemoLike(x)?'Vælg (ligner demo)':'Vælg'))}
-    const has=(()=>{try{return localStorage.getItem('nsd_s_'+x.id)!=null}catch(e){return false}})();
+    const has=LogDB.has(x.id);
     d.innerHTML='<div style="display:flex;justify-content:space-between;gap:8px"><b>'+fmtDate(x.date)+'</b><span style="color:var(--mut)">'+esc(x.user||'')+'</span></div>'+
       '<div style="color:var(--mut);margin:2px 0 6px">'+esc(x.name)+'</div>'+
       statsHTML(x);
     if(lab)d.prepend(lab);
     const row=document.createElement('div');row.style.marginTop='6px';
-    if(has){const b=document.createElement('button');b.textContent='Eksportér CSV';b.onclick=()=>{const t=localStorage.getItem('nsd_s_'+x.id)||'';exportFile('thorax_'+x.date.slice(0,16).replace(/[:T]/g,'-')+'.csv',t)};row.appendChild(b);
+    if(has){const b=document.createElement('button');b.textContent='Eksportér CSV';b.onclick=()=>exportLog(x,'csv');row.appendChild(b);
       const tb=document.createElement('button');tb.textContent='Strava (TCX)';tb.className='pri';tb.style.marginLeft='8px';
-      tb.onclick=()=>{const t=localStorage.getItem('nsd_s_'+x.id)||'';exportFile('thorax_'+x.date.slice(0,16).replace(/[:T]/g,'-')+'.tcx',toTCX(x,t),'application/vnd.garmin.tcx+xml')};
+      tb.onclick=()=>exportLog(x,'tcx');
       if(S.st&&S.st.refresh){tb.textContent=x.strava?'Upload igen':'Upload til Strava';tb.className=x.strava?'':'pri';tb.onclick=()=>stUpload(x,false);
         if(x.strava&&x.strava!=='pending'){const a=document.createElement('a');a.href='https://www.strava.com/activities/'+x.strava;a.target='_blank';a.textContent='Se på Strava ✓';a.style.cssText='margin-left:10px;color:var(--acc)';row.appendChild(tb);row.appendChild(a)}else row.appendChild(tb);
-        const fb=document.createElement('button');fb.textContent='TCX-fil';fb.style.marginLeft='8px';fb.onclick=()=>{const t=localStorage.getItem('nsd_s_'+x.id)||'';exportFile('thorax_'+x.date.slice(0,16).replace(/[:T]/g,'-')+'.tcx',toTCX(x,t),'application/vnd.garmin.tcx+xml')};row.appendChild(fb)}
+        const fb=document.createElement('button');fb.textContent='TCX-fil';fb.style.marginLeft='8px';fb.onclick=()=>exportLog(x,'tcx');row.appendChild(fb)}
       else row.appendChild(tb)}
     const del=document.createElement('button');del.textContent='Slet';del.style.marginLeft='8px';
-    del.onclick=()=>{if(del.dataset.c){histSave(histIndex().filter(y=>y.id!==x.id));try{localStorage.removeItem('nsd_s_'+x.id)}catch(e){}buildHist()}else{del.dataset.c=1;del.textContent='Tryk igen for at slette'}};
+    del.onclick=()=>{if(del.dataset.c){histSave(histIndex().filter(y=>y.id!==x.id));LogDB.del(x.id);buildHist()}else{del.dataset.c=1;del.textContent='Tryk igen for at slette'}};
     row.appendChild(del);d.appendChild(row);box.appendChild(d)});
 }
 $('hClose').onclick=()=>$('hpanel').style.display='none';
 $('hTests').onclick=()=>{hMode=hMode==='tests'?'all':'tests';HS.on=false;HS.ids.clear();hSelBar();$('hTests').textContent=hMode==='tests'?'Alle pas':'5000 m-tests';if(hMode==='tests')buildTests();else buildHist()};$('hAll').onclick=()=>exportFile('thorax_oversigt.csv',summaryCSV(histIndex()));
+function testInfo(x){if(!x.test)return '';const sp=kmSplits(x.test.s),b=bestTest(),pb=b&&b.t===x.test.t;
+  return '<div style="margin-top:12px;padding:10px 12px;border:1px solid var(--line);border-radius:10px"><b>5000 m: '+mmss(x.test.t)+'</b>'+(pb?' <span style="color:var(--acc)">★ bedste</span>':'')+
+    (sp?'<div class="note" style="margin-top:4px">1000 m-splits: '+sp.map(mmss).join(' · ')+'</div>':'')+'</div>'}
 // summary screen when a session ends (program done, goal reached or Nulstil)
 function showSummary(id){
   const x=histIndex().find(z=>z.id===id);if(!x)return;
   const p=$('spanel');
   p.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b style="font-size:22px">Pas gemt ✓</b><button id="sClose" class="pri">Luk</button></div>'+
-    '<div style="color:var(--mut);margin:4px 0 12px">'+esc(x.name)+' · '+fmtDate(x.date)+(x.user?' · '+esc(x.user):'')+'</div>'+statsHTML(x)+'<div id="sRow" style="margin-top:14px;display:flex;flex-wrap:wrap;gap:8px"></div>';
+    '<div style="color:var(--mut);margin:4px 0 12px">'+esc(x.name)+' · '+fmtDate(x.date)+(x.user?' · '+esc(x.user):'')+'</div>'+statsHTML(x)+testInfo(x)+'<div id="sRow" style="margin-top:14px;display:flex;flex-wrap:wrap;gap:8px"></div>';
   const row=$('sRow'),btn=(t,cls,f)=>{const b=document.createElement('button');b.textContent=t;if(cls)b.className=cls;b.onclick=f;row.appendChild(b);return b};
   if(x.strava&&x.strava!=='pending'){const a=document.createElement('a');a.href='https://www.strava.com/activities/'+x.strava;a.target='_blank';a.textContent='Uploadet – se på Strava ✓';a.style.cssText='align-self:center;color:var(--acc);font-weight:700';row.appendChild(a)}
   else if(x.strava==='pending')row.insertAdjacentHTML('beforeend','<span class="note" style="align-self:center">Uploadet – Strava behandler stadig filen</span>');
   else if(S.st&&S.st.refresh){
     if(S.stAuto)row.insertAdjacentHTML('beforeend','<span class="note" style="align-self:center">Uploades automatisk til Strava</span>');
     else btn(x.strava?'Upload igen til Strava':'Upload til Strava','pri',()=>{const y=histIndex().find(z=>z.id===id);if(y)stUpload(y,false)});
-  }else btn('Strava (TCX)','',()=>{const t=localStorage.getItem('nsd_s_'+x.id)||'';exportFile('thorax_'+x.date.slice(0,16).replace(/[:T]/g,'-')+'.tcx',toTCX(x,t),'application/vnd.garmin.tcx+xml')});
+  }else btn('Strava (TCX)','',()=>exportLog(x,'tcx'));
   btn('Historik','',()=>{p.style.display='none';hMode='all';$('hTests').textContent='5000 m-tests';HS.on=false;HS.ids.clear();HS.armed=false;buildHist();$('hpanel').style.display='block'});
   $('sClose').onclick=()=>p.style.display='none';
   p.style.display='block';
@@ -1101,7 +1180,7 @@ $('bDemo').onclick=()=>{
   },60);
   $('bDemo').textContent='Stop demo';setStatus('Demo-signal (ikke maskinen)',true);
 };
-window.__test={testsAll,testNow,setDist:d=>{session.dist=d},getDist:()=>session.dist,showSummary,mainSplit,progBack,pause,tick,LOGn:()=>LOG.length,BT,livePayload:()=>livePayload(),HR,toTCX,saveSession,histIndex,DR,estLevel,curB,W,wattNow,wattAvg,PG,PROGS:()=>PROGS,progState,progAdvance,parsePrograms,onSample,P,T,S,session,startT,resetT,render,spm};
+window.__test={LogDB,TS,pbLine,bestTest,kmSplits,backupJSON,testsAll,testNow,setDist:d=>{session.dist=d},getDist:()=>session.dist,showSummary,mainSplit,progBack,pause,tick,LOGn:()=>LOG.length,BT,livePayload:()=>livePayload(),HR,toTCX,saveSession,histIndex,DR,estLevel,curB,W,wattNow,wattAvg,PG,PROGS:()=>PROGS,progState,progAdvance,parsePrograms,onSample,P,T,S,session,startT,resetT,render,spm};
 
 /* ---------- init ---------- */
 const FONTS={
@@ -1203,7 +1282,7 @@ async function stHandleCallback(){
   }catch(e){toast('Strava-fejl<br><span style="font-size:.5em">'+e.message+'</span>')}
 }
 async function stUpload(x,quiet){
-  if(ST.busy)return;const csv=(()=>{try{return localStorage.getItem('nsd_s_'+x.id)}catch(e){return null}})();
+  if(ST.busy)return;const csv=await LogDB.get(x.id);
   if(!csv){if(!quiet)toast('Passet har ingen detaljer at uploade');return}
   ST.busy=true;if(!quiet)toast('Uploader til Strava…');
   try{const at=await stAccess();
@@ -1222,6 +1301,7 @@ $('stOff').onclick=()=>{S.st=null;save();stShow()};
 $('stKeyBtn').onclick=async()=>{const k=$('stKey').value.trim();if(!k)return;S.st={refresh:k,access:'',exp:0,name:''};save();
   try{await stAccess();toast('Forbundet til Strava');$('stKey').value=''}catch(e){S.st=null;save();toast('Nøglen virkede ikke<br><span style="font-size:.5em">'+e.message+'</span>')}stShow()};
 stShow();stHandleCallback();
+LogDB.init().then(()=>{if($('hpanel').style.display==='block'&&hMode==='all')buildHist()});
 // joining from the board's QR code: display.html?rum=TONS turns the live board on for that room
 (()=>{try{const q=new URLSearchParams(location.search),r=(q.get('rum')||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,20);
   if(r.length<2)return;
@@ -1242,7 +1322,7 @@ function applyTheme(){document.documentElement.dataset.theme=S.theme==='light'?'
 applyTheme();
 applyFont();
 buildGrid();buildSettings();buildLevels();
-setInterval(()=>{tick();logRow();render()},100);
+setInterval(()=>{tick();testTrack();logRow();render()},100);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&T.running)wake()});
 })();
 </script>
